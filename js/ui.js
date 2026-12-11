@@ -1,0 +1,288 @@
+// 화면. 엔진(G)이 주는 단계(step)를 차례로 그린다.
+(function () {
+'use strict';
+const JH = globalThis.JH, G = JH.G, MG = JH.MG;
+const $ = (s, e) => (e || document).querySelector(s);
+const SAVE = 'jh_save_v1', DEX = 'jh_dex_v1';
+const FAST = /[?&]fast=1/.test(location.search);
+const SLOTL = ['평일 오전', '평일 오후', '저녁·밤', '주말', '여가'];
+let S = null, plan = [], planPc = -1, timers = [], sheetCat = 0, hudOv = null, held = null, menuOn = false;
+const clearT = () => { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers = []; MG.clear(); };
+const later = (fn, ms) => { const t = setTimeout(fn, FAST ? Math.min(ms, 150) : ms); timers.push(t); return t; };
+const on = (sel, fn, root) => (root || document).querySelectorAll(sel).forEach((e) => { e.onclick = () => fn(e); });
+const STN = {}; JH.STATS.forEach((s) => { STN[s[0]] = s; });
+const HNAME = { hp: '체력', mp: '멘탈' };
+
+// ---------- 저장
+function save() { try { const c = Object.assign({}, S); delete c.cur; delete c.queue; delete c.P; delete c.__before; localStorage.setItem(SAVE, JSON.stringify(c)); } catch (e) { /* 저장 불가 */ } }
+function loadSave() { try { const j = localStorage.getItem(SAVE); if (!j) return null; const o = JSON.parse(j); if (!o || o.v !== 1) return null; return G.load(o); } catch (e) { return null; } }
+function dex() { try { return JSON.parse(localStorage.getItem(DEX) || '{}'); } catch (e) { return {}; } }
+function markDex(id) { const d = dex(); d[id] = (d[id] || 0) + 1; try { localStorage.setItem(DEX, JSON.stringify(d)); } catch (e) { /* */ } }
+
+// ---------- 공통 조각
+function set(main, foot) { clearT(); $('#main').innerHTML = main; $('#main').scrollTop = 0; $('#foot').innerHTML = foot || ''; $('#foot').style.display = foot ? 'flex' : 'none'; }
+function fmt(v) { const a = Math.abs(v); return (v > 0 ? '+' : '-') + Math.max(1, Math.round(a)); }
+function chips(d) {
+  if (!d) return '';
+  const o = []; let n = 0;
+  const add = (cls, t) => { o.push('<span class="chip ' + cls + '" style="animation-delay:' + (n++ * 0.07) + 's">' + t + '</span>'); };
+  if (d.hp) add(d.hp > 0 ? 'up' : 'dn', '❤️ 체력 ' + fmt(d.hp));
+  if (d.mp) add(d.mp > 0 ? 'up' : 'dn', '🧠 멘탈 ' + fmt(d.mp));
+  if (d.cash) add(d.cash > 0 ? 'up' : 'dn', '💰 ' + fmt(d.cash) + '만원');
+  if (d.debt) add(d.debt > 0 ? 'dn' : 'up', '💳 빚 ' + fmt(d.debt) + '만원');
+  for (const k in d.st || {}) add(d.st[k] > 0 ? 'up' : 'dn', STN[k][2] + ' ' + STN[k][1] + ' ' + fmt(d.st[k]));
+  return o.length ? '<div class="chips">' + o.join('') + '</div>' : '';
+}
+function costChips(a) {
+  const o = [];
+  if (a.d[0]) o.push('❤️' + (a.d[0] > 0 ? '+' : '') + a.d[0]);
+  if (a.d[1]) o.push('🧠' + (a.d[1] > 0 ? '+' : '') + a.d[1]);
+  if (a.d[2]) o.push('💰' + (a.d[2] > 0 ? '+' : '') + a.d[2]);
+  return o.map((t) => '<span>' + t + '</span>').join('');
+}
+function gainTxt(a) { const o = []; for (const k in a.g) if (STN[k]) o.push(STN[k][1] + '+'); if (a.g.study && !STN.study) o.push('학점'); return o.join(' · '); }
+function hud() {
+  if (!S) { $('#hud').innerHTML = '<div class="r1"><span class="lab">합격의 시간</span></div>'; return; }
+  const v = hudOv || { hp: S.hp, mp: S.mp, cash: S.cash, debt: S.debt };
+  const pips = S.sched.map((p, i) => '<span class="pip ' + (p.k === 'v' ? 'v ' : '') + (i < S.i ? 'done ' : i === S.i ? 'on ' : '') + (p.hire ? 'hire' : '') + '" title="' + p.label + '"></span>').join('');
+  $('#hud').innerHTML = '<div class="r1"><span class="lab">' + S.P.label + '</span><button class="menu" id="mn">☰</button></div><div class="pips">' + pips + '</div>' +
+    '<div class="m"><div class="mm">❤️ 체력<b>' + Math.round(v.hp) + '</b><div class="bar ' + (v.hp < 30 ? 'low' : '') + '"><i style="width:' + v.hp + '%"></i></div></div>' +
+    '<div class="mm">🧠 멘탈<b>' + Math.round(v.mp) + '</b><div class="bar mp ' + (v.mp < 30 ? 'low' : '') + '"><i style="width:' + v.mp + '%"></i></div></div>' +
+    '<div class="mm">💰 돈<b>' + Math.round(v.cash) + '만</b></div><div class="mm debt">💳 빚<b>' + Math.round(v.debt) + '만</b></div></div>';
+  $('#mn').onclick = openMenu;
+}
+
+// ---------- 제목·시작
+function title() {
+  S = null; hud(); const sv = loadSave();
+  set('<div class="ttl"><div class="logo">🎓</div><h1>합격의 시간</h1><p class="sub">1학년 1학기부터 졸업 후 취업까지.<br>내가 고른 활동이 내 엔딩이 된다.</p></div>' +
+    (sv ? '<div class="card sub" style="margin-top:14px">저장된 판: ' + sv.sched[sv.i].label + ' · ' + JH.G.MAJOR[sv.major] + '</div>' : ''),
+    (sv ? '<button class="btn pri" id="ct">이어 하기</button>' : '') + '<button class="btn ' + (sv ? '' : 'pri') + '" id="nw">새로 시작</button><button class="btn sm" id="dx">📖 도감</button>');
+  if (sv) $('#ct').onclick = () => { S = sv; hud(); go(); };
+  $('#nw').onclick = setup; $('#dx').onclick = () => openMenu('dex');
+}
+function setup() {
+  const o = { gender: 'f', major: 'biz', fam: 'mid', home: 'dorm', name: '' };
+  function draw() {
+    const row = (key, items) => '<div class="seg">' + items.map(([v, t, ds]) => '<button class="opt ' + (o[key] === v ? 'on' : '') + '" data-k="' + key + '" data-v="' + v + '"><div class="nm">' + t + '</div>' + (ds ? '<div class="ds">' + ds + '</div>' : '') + '</button>').join('') + '</div>';
+    set('<h2>입학 준비</h2><div class="card"><div class="sub">이름</div><input class="nm" id="nm" maxlength="6" placeholder="나" value="' + o.name + '"></div>' +
+      '<div class="card"><div class="sub">성별 (군 복무 사건이 달라진다)</div>' + row('gender', [['f', '👩‍🎓 여'], ['m', '👨‍🎓 남']]) + '</div>' +
+      '<div class="card"><div class="sub">전공</div>' + row('major', [['biz', '경영·경제'], ['eng', '공학·IT']]) + row('major', [['hum', '인문·사회'], ['art', '디자인·예체능']]) + '</div>' +
+      '<div class="card"><div class="sub">집안 형편 (용돈·등록금 지원)</div>' + row('fam', [['high', '여유', '용돈 넉넉'], ['mid', '보통', '반반'], ['low', '빠듯', '대출 필요']]) + '</div>' +
+      '<div class="card"><div class="sub">사는 곳 (생활비·체력)</div>' + row('home', [['home', '본가', '생활비 낮음'], ['dorm', '기숙사', ''], ['solo', '자취', '월세 높음']]) + '</div>',
+      '<button class="btn" id="bk">뒤로</button><button class="btn pri" id="go">입학하기 ▶</button>');
+    on('[data-k]', (e) => { o.name = $('#nm').value; o[e.dataset.k] = e.dataset.v; draw(); });
+    $('#bk').onclick = title;
+    $('#go').onclick = () => { o.name = $('#nm').value.trim() || '나'; S = G.newGame(o); plan = []; planPc = -1; try { localStorage.removeItem(SAVE); } catch (e) { /* */ } hud(); go(); };
+  }
+  draw();
+}
+
+// ---------- 흐름
+function go() { hudOv = null; hud(); dispatch(G.advance(S)); }
+function dispatch(c) {
+  hudOv = null;
+  const f = { plan: planScreen, scene: sceneBatch, event: eventScreen, mini: miniScreen, sum: sumScreen, hire_pick: hirePickScreen, offer: offerScreen, note: noteScreen, hire_res: hireResScreen, ending: endingScreen }[c.t];
+  if (!f) throw new Error('step ' + c.t);
+  f(c);
+}
+
+// ---------- 일정표
+function prefill() {
+  const cap = S.P.slots - G.forcedSlots(S), out = [];
+  for (const id of (S.lastPlan || [])) { const a = JH.ACT[id]; if (!a) continue; if (G.slotsFilled(S, out) + a.s > cap) continue; if (!G.avail(S, a, out, out.length)) out.push(id); }
+  return out;
+}
+function avatar() { return S.gender === 'm' ? '👨‍🎓' : '👩‍🎓'; }
+function planScreen() {
+  const p = S.P; const forced = G.forcedSlots(S), cap = p.slots - forced;
+  if (planPc !== S.pc) { plan = prefill(); planPc = S.pc; }
+  save(); hud();
+  const used = G.slotsFilled(S, plan); let k = forced; const rows = [];
+  for (let f = 0; f < forced; f++) rows.push('<div class="slot lock"><span class="when">' + SLOTL[f] + '</span><span class="ic">🛌</span><span class="tx"><span class="nm">쉬어야 한다</span><span class="cs"><span>몸과 마음이 먼저 파업했다</span></span></span></div>');
+  plan.forEach((id, i) => { const a = JH.ACT[id]; const lab = a.s > 1 ? SLOTL[k] + ' ~ ' + SLOTL[k + a.s - 1] : SLOTL[k]; k += a.s; rows.push('<button class="slot w' + a.s + '" data-i="' + i + '"><span class="when">' + lab + '</span><span class="ic">' + a.i + '</span><span class="tx"><span class="nm">' + a.n + '</span><span class="cs">' + costChips(a) + '<span style="color:#364fc7">' + gainTxt(a) + '</span></span></span><span class="x" data-x="' + i + '" role="button">✕</span></button>'); });
+  for (let e = used; e < cap; e++) { rows.push('<button class="slot empty" data-add="1"><span class="when" style="color:#aab">' + SLOTL[k++] + '</span>＋ 일정 고르기</button>'); }
+  let hp = 0, mp = 0, cash = 0; plan.forEach((id) => { const a = JH.ACT[id]; hp += a.d[0]; mp += a.d[1]; cash += a.d[2]; });
+  const pv = '<div class="pv"><span class="chip">예상</span><span class="chip ' + (hp >= 0 ? 'up' : 'dn') + '">❤️ ' + (hp >= 0 ? '+' : '') + hp + '</span><span class="chip ' + (mp >= 0 ? 'up' : 'dn') + '">🧠 ' + (mp >= 0 ? '+' : '') + mp + '</span><span class="chip ' + (cash >= 0 ? 'up' : 'dn') + '">💰 ' + (cash >= 0 ? '+' : '') + cash + '만</span></div>';
+  const lowW = S.hp < 30 ? '<div class="news" style="background:#ffe3e3;border-color:#ffa8a8">⚠️ 체력이 바닥이다. 쉬는 칸이 없으면 쓰러질 수 있다.</div>' : S.mp < 25 ? '<div class="news" style="background:#ffe3e3;border-color:#ffa8a8">⚠️ 멘탈이 위험하다. 번아웃이 가까워 온다.</div>' : '';
+  const banner = '<div class="banner stage env-' + ({ spring: 'outdoor', summer: 'outdoor', fall: 'home', winter: 'night' }[p.season]) + ' t' + ({ spring: 0, summer: 1, fall: 2, winter: 2 }[p.season]) + '"><div class="tint"></div><div class="pa" style="left:20%;top:56%;font-size:46px"><i class="a-bob">' + avatar() + '</i></div><div class="pa" style="left:62%;top:30%;font-size:26px">' + ({ spring: '🌸', summer: '🌞', fall: '🍂', winter: '❄️' }[p.season]) + '</div><div class="pa" style="left:80%;top:50%;font-size:46px">' + (p.k === 'post' ? '🏙️' : p.k === 'v' ? '🏖️' : '🏫') + '</div><div class="pa" style="left:44%;top:60%;font-size:26px"><i class="a-slide">' + (p.k === 'post' ? '📄' : '🚶') + '</i></div><div class="pa" style="left:92%;top:68%;font-size:26px">🌳</div><div class="tag">' + p.label + (p.hire ? ' · 채용 시즌' : '') + '</div></div>';
+  set(banner + (S.pc === 0 ? '<div class="news" style="background:#e7f5ff;border-color:#a5d8ff">👆 빈 칸을 눌러 활동을 고르면 한 학기가 진행된다. 체력·멘탈·돈이 바닥나지 않게, 4학년 채용 시즌까지 경험을 쌓자.</div>' : '') + (S.news ? '<div class="news">📰 ' + S.news + '</div>' : '') + lowW + rows.join('') + pv +
+    '<div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap"><button class="btn sm" id="stt">📊 능력치</button>' + (G.canLeave(S) ? '<button class="btn sm" id="lv">🛌 이번 학기 휴학</button>' : '') + (used < cap ? '<button class="btn sm" id="fillr">빈 칸은 쉬기</button>' : '') + '</div>',
+    '<button class="btn pri" id="run" ' + (used < cap ? 'disabled' : '') + '>이 일정으로 진행 ▶</button>');
+  on('[data-i]', (e) => openSheet(+e.dataset.i));
+  on('[data-add]', () => openSheet(-1));
+  on('[data-x]', (e) => { plan.splice(+e.dataset.x, 1); planScreen(); });
+  $('#stt').onclick = () => openMenu('stat');
+  if ($('#lv')) $('#lv').onclick = () => { G.leave(S); plan = []; planPc = -1; hud(); planScreen(); };
+  if ($('#fillr')) $('#fillr').onclick = () => { while (G.slotsFilled(S, plan) < cap) plan.push('rest'); planScreen(); };
+  $('#run').onclick = () => {
+    S.lastPlan = plan.slice(); const before = { hp: S.hp, mp: S.mp, cash: S.cash, debt: S.debt };
+    G.commit(S, plan); hudOv = before; S.__before = before; G.advance(S) && 0;
+    // advance 는 이미 첫 단계를 꺼냈으므로 그것을 처리한다
+    dispatch(S.cur);
+  };
+  document.onkeydown = null;
+}
+// 활동 고르기 시트
+function openSheet(idx) {
+  const cap = S.P.slots - G.forcedSlots(S);
+  const others = plan.filter((_, i) => i !== idx);
+  const sh = $('#sheet'); sh.classList.add('on');
+  function draw() {
+    const cat = JH.CATS[sheetCat];
+    const list = JH.ACTS.filter((a) => a.c === cat);
+    sh.innerHTML = '<div class="pn"><div class="hd"><span>무엇을 할까? <span class="sub">' + (idx >= 0 ? '바꾸기' : '추가') + '</span></span><button class="btn sm" id="sx" style="min-height:36px;padding:0 12px">닫기</button></div>' +
+      '<div class="tabs">' + JH.CATS.map((c, i) => '<button class="tab ' + (i === sheetCat ? 'on' : '') + '" data-c="' + i + '">' + c + '</button>').join('') + '</div><div class="grid">' +
+      list.map((a) => {
+        let why = G.avail(S, a, others, others.length);
+        if (!why && G.slotsFilled(S, others) + a.s > cap) why = '칸이 모자람';
+        return '<button class="ac ' + (why ? 'off' : '') + '" data-a="' + a.id + '" ' + (why ? 'data-off="1"' : '') + '><div class="t"><span>' + a.i + '</span>' + a.n + (a.s > 1 ? ' <small>(' + a.s + '칸)</small>' : '') + '</div><div class="g">' + (gainTxt(a) || '회복·생활') + '</div><div class="c">' + costChips(a) + '</div>' + (why ? '<div class="why">' + why + '</div>' : '') + '</button>';
+      }).join('') + '</div></div>';
+    on('[data-c]', (e) => { sheetCat = +e.dataset.c; draw(); });
+    $('#sx').onclick = close;
+    on('[data-a]', (e) => { if (e.dataset.off) return; const id = e.dataset.a; if (idx >= 0) plan[idx] = id; else plan.push(id); close(); planScreen(); });
+  }
+  function close() { sh.classList.remove('on'); sh.innerHTML = ''; }
+  sh.onclick = (e) => { if (e.target === sh) close(); };
+  draw();
+}
+
+// ---------- 장면
+function stageHtml(sc, slot, name, mood) {
+  const sd = JH.SCENES[sc] || JH.SCENES.desk; const t = Math.min(3, slot);
+  let h = '<div class="stage env-' + sd.env + ' t' + t + '"><div class="floor"></div><div class="tint"></div><span class="tag">' + name + '</span><span class="sun">' + ['☀️', '🌤️', '🌙', '🌈'][t] + '</span>';
+  sd.props.forEach((p) => { h += '<div class="pa" style="left:' + p[1] + '%;top:' + p[2] + '%;font-size:' + p[3] + 'px"><i class="a-' + p[4] + '">' + p[0] + '</i></div>'; });
+  const me = sd.me || [28, 64];
+  h += '<div class="pa" style="left:' + me[0] + '%;top:' + me[1] + '%;font-size:56px"><i class="a-' + (me[2] || 'bob') + '">' + avatar() + '</i></div>';
+  if (mood) h += '<div class="pa" style="left:' + (me[0] + 7) + '%;top:' + (me[1] - 24) + '%;font-size:22px"><i class="a-float">' + mood + '</i></div>';
+  (sd.fl || []).forEach((f, i) => { h += '<div class="pa" style="left:' + (46 + i * 14) + '%;top:' + (46 - i * 4) + '%;font-size:20px;animation-delay:' + (i * 0.6) + 's"><i class="a-float" style="animation-delay:' + (i * 0.6) + 's">' + f + '</i></div>'; });
+  return h + '</div>';
+}
+function sceneBatch(first) {
+  const list = [first]; let nxt;
+  for (;;) { nxt = G.advance(S); if (nxt.t === 'scene') list.push(nxt); else break; }
+  held = nxt;
+  let k = 0; const base = S.__before || { hp: S.hp, mp: S.mp, cash: S.cash, debt: S.debt }; const cum = Object.assign({}, base);
+  const ids = list.map((s) => s.d);
+  function show() {
+    const s = list[k];
+    for (const f of ['hp', 'mp', 'cash', 'debt']) cum[f] += s.d[f] || 0;
+    hudOv = { hp: Math.max(0, Math.min(100, cum.hp)), mp: Math.max(0, Math.min(100, cum.mp)), cash: Math.max(0, cum.cash), debt: cum.debt }; hud();
+    const mood = (cum.hp < 25 ? '💦' : cum.mp < 25 ? '😮‍💨' : '');
+    set(stageHtml(s.sc, s.slot, s.n, mood) + '<div class="prog">' + list.map((_, i) => '<i class="' + (i < k ? 'done' : i === k ? 'on' : '') + '"></i>').join('') + '</div>' +
+      '<div class="cap"><b>' + s.i + ' ' + s.n + '</b>' + s.text + '</div>' + chips(s.d), '<button class="btn" id="skip">건너뛰기 ⏭</button><button class="btn pri" id="nx">' + (k + 1 < list.length ? '다음 ▶' : '계속 ▶') + '</button>');
+    const adv = () => { k++; if (k < list.length) show(); else { hudOv = null; hud(); dispatch(held); } };
+    $('#nx').onclick = adv; $('.stage').onclick = adv;
+    $('#skip').onclick = () => { hudOv = null; hud(); dispatch(held); };
+    later(adv, 2900);
+  }
+  show();
+}
+
+// ---------- 사건
+function eventScreen(c) {
+  hud();
+  set('<div class="card ev"><div class="big">' + c.e + '</div><h2>' + c.title + '</h2><p>' + c.text + '</p></div><div id="chs">' + c.choices.map((x, i) => '<button class="ch" data-i="' + i + '">' + x.l + '</button>').join('') + '</div><div id="rs"></div>', '');
+  on('[data-i]', (e) => {
+    G.choose(S, +e.dataset.i); hud();
+    $('#chs').innerHTML = '<div class="ch" style="background:#edf2ff;border-color:var(--pri)">' + c.choices[+e.dataset.i].l + '</div>';
+    $('#rs').innerHTML = '<div class="res">' + c.res.text + chips(c.res.d) + '</div>';
+    $('#foot').style.display = 'flex'; $('#foot').innerHTML = '<button class="btn pri" id="nx">계속 ▶</button>'; $('#nx').onclick = go;
+    $('#main').scrollTop = 999;
+  });
+}
+
+// ---------- 미니게임
+function miniScreen(c) {
+  hud();
+  set('<div class="card"><div class="sub">' + (c.act ? '🎮 미니게임' : '📝 전형') + '</div><h2>' + c.title + '</h2>' + (c.intro ? '<div class="sub">' + c.intro + '</div>' : '') + '</div><div id="mg"></div>', '');
+  MG.run(c.data, $('#mg'), (score, mode) => {
+    G.miniDone(S, score, mode); hud();
+    const pc = Math.round(score * 100);
+    let body;
+    if (c.cb === 'aMini') body = '<div class="card" style="text-align:center"><div class="sub">결과</div><div class="score">' + pc + '점</div><div>' + c.res.text + '</div>' + chips(c.res.d) + '</div>';
+    else body = '<div class="card" style="text-align:center"><div class="sub">' + ({ doc: '서류 전형', exam: '필기시험', test: '인적성·필기', task: '직무 과제', int: '면접' }[c.stage] || '결과') + ' 점수</div><div class="score">' + pc + '점</div></div>' + (c.res.note ? '<div class="news" style="background:#ffe3e3;border-color:#ffa8a8">⚠️ ' + c.res.note + '</div>' : '') + c.res.lines.map((l) => '<div class="pass ' + (l.ok ? 'ok' : 'no') + '">' + (l.ok ? '✅' : '❌') + ' ' + l.text + '</div>').join('');
+    set(body, '<button class="btn pri" id="nx">계속 ▶</button>'); $('#nx').onclick = go;
+  });
+}
+function hireResScreen(c) {
+  hud(); set('<h2>결과</h2>' + c.res.lines.map((l) => '<div class="pass ' + (l.ok ? 'ok' : 'no') + '">' + (l.ok ? '✅' : '❌') + ' ' + l.text + '</div>').join(''), '<button class="btn pri" id="nx">계속 ▶</button>'); $('#nx').onclick = go;
+}
+function noteScreen(c) { hud(); set('<div class="card ev"><div class="big">' + (c.e || '📌') + '</div><p>' + c.text + '</p></div>', '<button class="btn pri" id="nx">계속 ▶</button>'); $('#nx').onclick = go; }
+
+// ---------- 정산
+function sumScreen(c) {
+  hud();
+  const t = c.tuition; let tx = '';
+  if (c.kind === 't') tx += '<div class="card"><b>🎓 이번 학기 학점 ' + c.gpa.toFixed(2) + '</b> <span class="sub">(누적 ' + c.gpaAll.toFixed(2) + ' / 4.5)</span><br><span class="sub">등록금 ' + t.bill + '만원' + (t.sch ? ' (성적 장학금 ' + Math.round(t.sch * 100) + '% 반영)' : '') + ' · 부모님 ' + t.parents + '만 · 학자금 대출 ' + t.loan + '만</span></div>';
+  tx += '<div class="card"><span class="sub">용돈 +' + c.allow + '만 · 생활비 -' + c.live + '만 · 알바·활동 수입은 위 장면에 반영</span>' + c.lines.map((l) => '<br>' + l).join('') + '</div>';
+  set('<h2>' + c.label + ' 정산</h2>' + tx + '<div class="card"><div class="sub">쉬고 난 뒤의 변화</div>' + chips(c.d) + '</div>', '<button class="btn pri" id="nx">다음 ▶</button>'); $('#nx').onclick = go;
+}
+
+// ---------- 채용
+function hirePickScreen(c) {
+  hud(); const sel = [];
+  const rn = { 1: '상반기 공채 시즌', 2: '하반기 공채 시즌', 3: '겨울 수시·공공 채용', 4: '졸업 후 상반기', 5: '졸업 후 하반기 (마지막 기회)' }[c.round];
+  function draw() {
+    set('<h2>📨 ' + rn + '</h2>' + (c.news ? '<div class="news">📰 ' + c.news + '</div>' : '') + (c.conv ? '<div class="news" style="background:#e7f5ff;border-color:#a5d8ff">🪪 ' + c.conv + '에서 정규직 전환 제안이 와 있다. 다음 화면에서 고를 수 있다.</div>' : '') +
+      '<div class="sub" style="margin-bottom:8px">최대 3곳까지 지원한다. 난이도는 지금 내 능력치 기준이다.</div>' +
+      c.opts.map((o) => '<button class="opt ' + (sel.indexOf(o.id) >= 0 ? 'on ' : '') + (o.lock ? 'lk' : '') + '" data-id="' + o.id + '" ' + (o.lock ? 'data-lk="1"' : '') + '><div class="nm">' + o.i + ' ' + o.n + (o.tier ? '<span class="tier ' + o.tier + '">' + o.tier + '</span>' : '') + '</div><div class="ds">' + (o.lock ? '🔒 ' + o.lock : '지원 비용 ' + o.cost + '만원') + '</div></button>').join(''),
+      '<button class="btn pri" id="ap">' + (sel.length ? sel.length + '곳 지원하기 ▶' : (c.last ? '이번엔 지원하지 않는다' : '이번 시즌은 건너뛴다')) + '</button>');
+    on('[data-id]', (e) => { if (e.dataset.lk) return; const id = e.dataset.id, i = sel.indexOf(id); if (i >= 0) sel.splice(i, 1); else if (sel.length < c.max) sel.push(id); draw(); });
+    $('#ap').onclick = () => { G.hirePick(S, sel); go(); };
+  }
+  draw();
+}
+function offerScreen(c) {
+  hud();
+  set('<div class="card ev"><div class="big">📬</div><h2>합격 소식이 왔다!</h2><p>어디로 갈까? 거절하면 다음 시즌을 노려야 한다' + (c.last ? ' (마지막 기회다)' : '') + '.</p></div><div id="of">' + c.offers.map((o, i) => '<button class="ch" data-i="' + i + '">' + o.i + ' ' + (o.co || '') + ' ' + o.n + '</button>').join('') + '<button class="ch" data-i="-1" style="color:#c92a2a">모두 거절하고 더 도전한다</button></div><div id="rs"></div>', '');
+  on('[data-i]', (e) => { G.offerPick(S, +e.dataset.i); $('#of').innerHTML = ''; $('#rs').innerHTML = '<div class="res">' + c.res.text + '</div>'; $('#foot').style.display = 'flex'; $('#foot').innerHTML = '<button class="btn pri" id="nx">계속 ▶</button>'; $('#nx').onclick = go; });
+}
+
+// ---------- 엔딩
+function endingScreen(c) {
+  const v = G.endingView(S); markDex(c.id); try { localStorage.removeItem(SAVE); } catch (e) { /* */ }
+  hudOv = null; hud();
+  const seen = Object.keys(dex()).length;
+  let cf = ''; for (let i = 0; i < 14; i++) cf += '<span class="cf" style="left:' + (i * 7 + 2) + '%;animation-delay:' + (i * 0.25) + 's">' + ['🎉', '✨', '🎊'][i % 3] + '</span>';
+  const top = v.top.map((t) => STN[t[0]][2] + ' ' + STN[t[0]][1] + ' ' + Math.round(t[1])).join(' · ');
+  set('<div class="end">' + cf + '<div class="em">' + v.e + '</div><div class="stamp">' + v.n + '</div><p class="rise" style="animation-delay:.9s">' + v.body + '</p>' +
+    '<div class="card rise" style="text-align:left;animation-delay:1.2s"><b>내가 해 온 일</b><div class="chips">' + (v.summary.length ? v.summary.map((s) => '<span class="chip">' + s + '</span>').join('') : '<span class="chip">특별한 경험 없음</span>') + '</div><div class="sub" style="margin-top:8px">학점 ' + v.gpa.toFixed(2) + ' · 강점 ' + top + ' · 돈 ' + v.cash + '만 · 빚 ' + v.debt + '만</div></div>' +
+    '<div class="card rise" style="text-align:left;animation-delay:1.5s">' + v.hint + '<div class="sub" style="margin-top:6px">엔딩 도감 ' + seen + ' / ' + JH.END_ORDER.length + '</div></div></div>',
+    '<button class="btn sm" id="dx">📖 도감</button><button class="btn pri" id="again">다시 하기 ▶</button>');
+  $('#dx').onclick = () => openMenu('dex'); $('#again').onclick = title;
+}
+
+// ---------- 메뉴
+function openMenu(tab) {
+  if (typeof tab !== 'string') tab = 'stat';
+  menuOn = true; const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'ovm'; $('#app').appendChild(ov);
+  function draw(t) {
+    let b = '';
+    if (t === 'stat') {
+      if (!S) b = '<div class="card">게임을 시작하면 볼 수 있다.</div>';
+      else b = '<div class="card"><div class="stl">' + JH.STATS.map((s) => '<div class="sr"><span>' + s[2] + ' ' + s[1] + '</span><span class="b"><i style="width:' + S.st[s[0]] + '%"></i></span><b>' + Math.round(S.st[s[0]]) + '</b></div>').join('') + '</div></div>' +
+        '<div class="card">🎓 학점 ' + S.gpa.toFixed(2) + ' / 4.5<br><span class="sub">직무 경험이 서류에서 가장 크게 본다. 학점만 올린 캐릭터는 막힌다.</span></div><div class="card"><b>경험 기록</b><div class="chips">' + (G.summary(S).map((x) => '<span class="chip">' + x + '</span>').join('') || '<span class="sub">아직 없음</span>') + '</div></div>';
+    } else if (t === 'dex') {
+      const d = dex();
+      b = '<div class="dx">' + JH.END_ORDER.map((id) => { const E = JH.ENDINGS[id]; const n = d[id]; return n ? '<div class="it"><div class="e">' + E.e + '</div><b>' + E.n + '</b><div class="sub">' + n + '번 도달</div></div>' : '<div class="it no"><div class="e">❔</div>아직 못 본 갈래</div>'; }).join('') + '</div>';
+    } else {
+      b = '<div class="card"><button class="btn" id="rs">처음 화면으로 (저장은 유지)</button></div>';
+    }
+    ov.innerHTML = '<div style="display:flex;gap:6px;margin-bottom:10px"><button class="tab btn sm ' + (t === 'stat' ? 'pri' : '') + '" data-t="stat">📊 능력치</button><button class="btn sm ' + (t === 'dex' ? 'pri' : '') + '" data-t="dex">📖 도감</button><button class="btn sm ' + (t === 'etc' ? 'pri' : '') + '" data-t="etc">⚙️ 기타</button><button class="btn sm" id="cl" style="margin-left:auto">닫기</button></div>' + b;
+    on('[data-t]', (e) => draw(e.dataset.t), ov); $('#cl', ov).onclick = () => { ov.remove(); menuOn = false; };
+    if (t === 'etc') $('#rs', ov).onclick = () => { ov.remove(); menuOn = false; title(); };
+  }
+  draw(tab);
+}
+
+// ---------- 시험용 연결 (자동 화면 확인에서 사용)
+globalThis.JHUI = {
+  get S() { return S; }, go, dispatch, title, setup, hud,
+  state(x) { S = x; hud(); },
+  demoScene(actId, slot) { const a = JH.ACT[actId]; set(stageHtml(a.sc, slot || 0, a.n, '') + '<div class="prog"><i class="on"></i><i></i><i></i><i></i></div><div class="cap"><b>' + a.i + ' ' + a.n + '</b>' + a.L[0] + '</div>' + chips({ hp: a.d[0], mp: a.d[1], st: Object.assign({}, a.g) }), '<button class="btn">건너뛰기 ⏭</button><button class="btn pri">다음 ▶</button>'); },
+  demoMini(kind) { const data = G.mini(S, kind); set('<div class="card"><div class="sub">🎮 미니게임</div><h2>' + G.MINI_TITLE[kind] + '</h2></div><div id="mg"></div>', ''); MG.run(data, $('#mg'), () => {}); },
+  openMenu,
+};
+hud(); title();
+})();
