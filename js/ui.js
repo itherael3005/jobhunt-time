@@ -3,7 +3,8 @@
 'use strict';
 const JH = globalThis.JH, G = JH.G, MG = JH.MG;
 const $ = (s, e) => (e || document).querySelector(s);
-const SAVE = 'jh_save_v1', DEX = 'jh_dex_v1';
+const SAVE = 'jh_save_v2', OLDSAVE = 'jh_save_v1', DEX = 'jh_dex_v1';
+const HEART = (n) => '♥'.repeat(n) + '♡'.repeat(4 - n);
 const FAST = /[?&]fast=1/.test(location.search);
 const SLOTL = ['평일 오전', '평일 오후', '저녁·밤', '주말', '여가'];
 let S = null, plan = [], planPc = -1, timers = [], sheetCat = 0, hudOv = null, held = null, menuOn = false;
@@ -15,7 +16,7 @@ const HNAME = { hp: '체력', mp: '멘탈' };
 
 // ---------- 저장
 function save() { try { const c = Object.assign({}, S); delete c.cur; delete c.queue; delete c.P; delete c.__before; localStorage.setItem(SAVE, JSON.stringify(c)); } catch (e) { /* 저장 불가 */ } }
-function loadSave() { try { const j = localStorage.getItem(SAVE); if (!j) return null; const o = JSON.parse(j); if (!o || o.v !== 1) return null; return G.load(o); } catch (e) { return null; } }
+function loadSave() { try { const j = localStorage.getItem(SAVE); if (!j) return null; const o = JSON.parse(j); if (!o || o.v !== G.VER) return null; return G.load(o); } catch (e) { return null; } }
 function dex() { try { return JSON.parse(localStorage.getItem(DEX) || '{}'); } catch (e) { return {}; } }
 function markDex(id) { const d = dex(); d[id] = (d[id] || 0) + 1; try { localStorage.setItem(DEX, JSON.stringify(d)); } catch (e) { /* */ } }
 
@@ -44,8 +45,8 @@ function gainTxt(a) { const o = []; for (const k in a.g) if (STN[k]) o.push(STN[
 function hud() {
   if (!S) { $('#hud').innerHTML = '<div class="r1"><span class="lab">합격의 시간</span></div>'; return; }
   const v = hudOv || { hp: S.hp, mp: S.mp, cash: S.cash, debt: S.debt };
-  const pips = S.sched.map((p, i) => '<span class="pip ' + (p.k === 'v' ? 'v ' : '') + (i < S.i ? 'done ' : i === S.i ? 'on ' : '') + (p.hire ? 'hire' : '') + '" title="' + p.label + '"></span>').join('');
-  $('#hud').innerHTML = '<div class="r1"><span class="lab">' + S.P.label + '</span><button class="menu" id="mn">☰</button></div><div class="pips">' + pips + '</div>' +
+  const pips = S.sched.map((p, i) => '<span class="pip ' + (p.k === 'v' ? 'v ' : '') + (p.half === 1 ? 'h1 ' : '') + (i < S.i ? 'done ' : i === S.i ? 'on ' : '') + (p.hire ? 'hire' : '') + '" title="' + p.label + '"></span>').join('');
+  $('#hud').innerHTML = '<div class="r1"><span class="lab">' + S.P.label + (S.P.part ? ' <small>' + S.P.part + '</small>' : '') + '</span><button class="menu" id="mn">☰</button></div><div class="pips">' + pips + '</div>' +
     '<div class="m"><div class="mm">❤️ 체력<b>' + Math.round(v.hp) + '</b><div class="bar ' + (v.hp < 30 ? 'low' : '') + '"><i style="width:' + v.hp + '%"></i></div></div>' +
     '<div class="mm">🧠 멘탈<b>' + Math.round(v.mp) + '</b><div class="bar mp ' + (v.mp < 30 ? 'low' : '') + '"><i style="width:' + v.mp + '%"></i></div></div>' +
     '<div class="mm">💰 돈<b>' + Math.round(v.cash) + '만</b></div><div class="mm debt">💳 빚<b>' + Math.round(v.debt) + '만</b></div></div>';
@@ -54,8 +55,9 @@ function hud() {
 
 // ---------- 제목·시작
 function title() {
-  S = null; hud(); const sv = loadSave();
-  set('<div class="ttl"><div class="logo">🎓</div><h1>합격의 시간</h1><p class="sub">1학년 1학기부터 졸업 후 취업까지.<br>내가 고른 활동이 내 엔딩이 된다.</p></div>' +
+  S = null; hud(); const sv = loadSave(); let oldNote = '';
+  try { if (localStorage.getItem(OLDSAVE)) { localStorage.removeItem(OLDSAVE); oldNote = '<div class="news" style="margin-top:14px">📦 예전 판(학기 1턴)의 저장은 새 규칙(학기 2턴·인물·연애)과 맞지 않아 이어 할 수 없다. 새로 시작해 주세요.</div>'; } } catch (e) { /* */ }
+  set('<div class="ttl"><div class="logo">🎓</div><h1>합격의 시간</h1><p class="sub">1학년 1학기부터 졸업 후 취업까지.<br>내가 고른 활동과 만난 사람들이 내 엔딩이 된다.</p></div>' + oldNote +
     (sv ? '<div class="card sub" style="margin-top:14px">저장된 판: ' + sv.sched[sv.i].label + ' · ' + JH.G.MAJOR[sv.major] + '</div>' : ''),
     (sv ? '<button class="btn pri" id="ct">이어 하기</button>' : '') + '<button class="btn ' + (sv ? '' : 'pri') + '" id="nw">새로 시작</button><button class="btn sm" id="dx">📖 도감</button>');
   if (sv) $('#ct').onclick = () => { S = sv; hud(); go(); };
@@ -91,6 +93,10 @@ function dispatch(c) {
 function prefill() {
   const cap = S.P.slots - G.forcedSlots(S), out = [];
   for (const id of (S.lastPlan || [])) { const a = JH.ACT[id]; if (!a) continue; if (G.slotsFilled(S, out) + a.s > cap) continue; if (!G.avail(S, a, out, out.length)) out.push(id); }
+  // 연애 중이면 데이트 칸을 먼저 채워 둔다(빼도 된다)
+  if (G.isLove(S) && out.indexOf('date') < 0 && out.indexOf('friends') < 0) {
+    for (let t = 0; t < 2; t++) { if (!G.avail(S, JH.ACT.date, out, out.length)) { out.push('date'); break; } if (out.length) out.pop(); }
+  }
   return out;
 }
 function avatar() { return S.gender === 'm' ? '👨‍🎓' : '👩‍🎓'; }
@@ -105,14 +111,14 @@ function planScreen() {
   let hp = 0, mp = 0, cash = 0; plan.forEach((id) => { const a = JH.ACT[id]; hp += a.d[0]; mp += a.d[1]; cash += a.d[2]; });
   const pv = '<div class="pv"><span class="chip">예상</span><span class="chip ' + (hp >= 0 ? 'up' : 'dn') + '">❤️ ' + (hp >= 0 ? '+' : '') + hp + '</span><span class="chip ' + (mp >= 0 ? 'up' : 'dn') + '">🧠 ' + (mp >= 0 ? '+' : '') + mp + '</span><span class="chip ' + (cash >= 0 ? 'up' : 'dn') + '">💰 ' + (cash >= 0 ? '+' : '') + cash + '만</span></div>';
   const lowW = S.hp < 30 ? '<div class="news" style="background:#ffe3e3;border-color:#ffa8a8">⚠️ 체력이 바닥이다. 쉬는 칸이 없으면 쓰러질 수 있다.</div>' : S.mp < 25 ? '<div class="news" style="background:#ffe3e3;border-color:#ffa8a8">⚠️ 멘탈이 위험하다. 번아웃이 가까워 온다.</div>' : '';
-  const banner = '<div class="banner stage env-' + ({ spring: 'outdoor', summer: 'outdoor', fall: 'home', winter: 'night' }[p.season]) + ' t' + ({ spring: 0, summer: 1, fall: 2, winter: 2 }[p.season]) + '"><div class="tint"></div><div class="pa" style="left:20%;top:56%;font-size:46px"><i class="a-bob">' + avatar() + '</i></div><div class="pa" style="left:62%;top:30%;font-size:26px">' + ({ spring: '🌸', summer: '🌞', fall: '🍂', winter: '❄️' }[p.season]) + '</div><div class="pa" style="left:80%;top:50%;font-size:46px">' + (p.k === 'post' ? '🏙️' : p.k === 'v' ? '🏖️' : '🏫') + '</div><div class="pa" style="left:44%;top:60%;font-size:26px"><i class="a-slide">' + (p.k === 'post' ? '📄' : '🚶') + '</i></div><div class="pa" style="left:92%;top:68%;font-size:26px">🌳</div><div class="tag">' + p.label + (p.hire ? ' · 채용 시즌' : '') + '</div></div>';
-  set(banner + (S.pc === 0 ? '<div class="news" style="background:#e7f5ff;border-color:#a5d8ff">👆 빈 칸을 눌러 활동을 고르면 한 학기가 진행된다. 체력·멘탈·돈이 바닥나지 않게, 4학년 채용 시즌까지 경험을 쌓자.</div>' : '') + (S.news ? '<div class="news">📰 ' + S.news + '</div>' : '') + lowW + rows.join('') + pv +
-    '<div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap"><button class="btn sm" id="stt">📊 능력치</button>' + (G.canLeave(S) ? '<button class="btn sm" id="lv">🛌 이번 학기 휴학</button>' : '') + (used < cap ? '<button class="btn sm" id="fillr">빈 칸은 쉬기</button>' : '') + '</div>',
+  const banner = '<div class="banner stage env-' + ({ spring: 'outdoor', summer: 'outdoor', fall: 'home', winter: 'night' }[p.season]) + ' t' + ({ spring: 0, summer: 1, fall: 2, winter: 2 }[p.season]) + '"><div class="tint"></div><div class="pa" style="left:20%;top:56%;font-size:46px"><i class="a-bob">' + avatar() + '</i></div><div class="pa" style="left:62%;top:30%;font-size:26px">' + ({ spring: '🌸', summer: '🌞', fall: '🍂', winter: '❄️' }[p.season]) + '</div><div class="pa" style="left:80%;top:50%;font-size:46px">' + (p.k === 'post' ? '🏙️' : p.k === 'v' ? '🏖️' : '🏫') + '</div><div class="pa" style="left:44%;top:60%;font-size:26px"><i class="a-slide">' + (p.k === 'post' ? '📄' : '🚶') + '</i></div><div class="pa" style="left:92%;top:68%;font-size:26px">🌳</div><div class="tag">' + p.label + (p.hire ? ' · 채용 시즌' : '') + '</div></div>' + (p.part ? '<div class="partbar"><span class="pt ' + (p.half === 1 ? 'on' : 'done') + '">전반 · 개강~중간고사</span><span class="pt ' + (p.half === 2 ? 'on' : '') + '">후반 · 중간 이후~기말</span></div>' : '');
+  set(banner + (S.pc === 0 ? '<div class="news" style="background:#e7f5ff;border-color:#a5d8ff">👆 빈 칸을 눌러 활동을 고르면 한 턴이 진행된다. 정규 학기는 전반·후반 두 턴, 방학은 한 턴이다. 체력·멘탈·돈이 바닥나지 않게, 4학년 채용 시즌까지 경험과 사람을 쌓자.</div>' : '') + (S.news ? '<div class="news">📰 ' + S.news + '</div>' : '') + lowW + rows.join('') + pv +
+    '<div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap"><button class="btn sm" id="stt">📊 능력치</button><button class="btn sm" id="rls">💞 관계</button>' + (G.canLeave(S) ? '<button class="btn sm" id="lv">🛌 이번 학기 휴학</button>' : '') + (used < cap ? '<button class="btn sm" id="fillr">빈 칸은 쉬기</button>' : '') + '</div>',
     '<button class="btn pri" id="run" ' + (used < cap ? 'disabled' : '') + '>이 일정으로 진행 ▶</button>');
   on('[data-i]', (e) => openSheet(+e.dataset.i));
   on('[data-add]', () => openSheet(-1));
   on('[data-x]', (e) => { plan.splice(+e.dataset.x, 1); planScreen(); });
-  $('#stt').onclick = () => openMenu('stat');
+  $('#stt').onclick = () => openMenu('stat'); $('#rls').onclick = () => openMenu('rel');
   if ($('#lv')) $('#lv').onclick = () => { G.leave(S); plan = []; planPc = -1; hud(); planScreen(); };
   if ($('#fillr')) $('#fillr').onclick = () => { while (G.slotsFilled(S, plan) < cap) plan.push('rest'); planScreen(); };
   $('#run').onclick = () => {
@@ -158,6 +164,10 @@ function stageHtml(sc, slot, name, mood) {
   (sd.fl || []).forEach((f, i) => { h += '<div class="pa" style="left:' + (46 + i * 14) + '%;top:' + (46 - i * 4) + '%;font-size:20px;animation-delay:' + (i * 0.6) + 's"><i class="a-float" style="animation-delay:' + (i * 0.6) + 's">' + f + '</i></div>'; });
   return h + '</div>';
 }
+function relChips(rl) {
+  if (!rl || !rl.length) return '';
+  return '<div class="chips">' + rl.map((r) => '<span class="chip ' + (r.up ? 'lvup' : 'rl') + '">💞 ' + JH.relWho(S, r.k) + (r.up ? ' 한 단계 가까워졌다 ' + HEART(JH.relLv(S, r.k)) : ' 친밀 ▲') + '</span>').join('') + '</div>';
+}
 function sceneBatch(first) {
   const list = [first]; let nxt;
   for (;;) { nxt = G.advance(S); if (nxt.t === 'scene') list.push(nxt); else break; }
@@ -170,7 +180,7 @@ function sceneBatch(first) {
     hudOv = { hp: Math.max(0, Math.min(100, cum.hp)), mp: Math.max(0, Math.min(100, cum.mp)), cash: Math.max(0, cum.cash), debt: cum.debt }; hud();
     const mood = (cum.hp < 25 ? '💦' : cum.mp < 25 ? '😮‍💨' : '');
     set(stageHtml(s.sc, s.slot, s.n, mood) + '<div class="prog">' + list.map((_, i) => '<i class="' + (i < k ? 'done' : i === k ? 'on' : '') + '"></i>').join('') + '</div>' +
-      '<div class="cap"><b>' + s.i + ' ' + s.n + '</b>' + s.text + '</div>' + chips(s.d), '<button class="btn" id="skip">건너뛰기 ⏭</button><button class="btn pri" id="nx">' + (k + 1 < list.length ? '다음 ▶' : '계속 ▶') + '</button>');
+      '<div class="cap"><b>' + s.i + ' ' + s.n + '</b>' + s.text + '</div>' + chips(s.d) + relChips(s.rl), '<button class="btn" id="skip">건너뛰기 ⏭</button><button class="btn pri" id="nx">' + (k + 1 < list.length ? '다음 ▶' : '계속 ▶') + '</button>');
     const adv = () => { k++; if (k < list.length) show(); else { hudOv = null; hud(); dispatch(held); } };
     $('#nx').onclick = adv; $('.stage').onclick = adv;
     $('#skip').onclick = () => { hudOv = null; hud(); dispatch(held); };
@@ -182,11 +192,15 @@ function sceneBatch(first) {
 // ---------- 사건
 function eventScreen(c) {
   hud();
-  set('<div class="card ev"><div class="big">' + c.e + '</div><h2>' + c.title + '</h2><p>' + c.text + '</p></div><div id="chs">' + c.choices.map((x, i) => '<button class="ch" data-i="' + i + '">' + x.l + '</button>').join('') + '</div><div id="rs"></div>', '');
+  const wb = c.who ? ((c.who === 'love' && (!S.met.love || S.love.st === 'none' || S.love.st === 'ex')) ? '<div class="whob">💞 새로운 만남</div>' : '<div class="whob">' + JH.PEOPLE[c.who].e + ' ' + JH.relWho(S, c.who) + ' · ' + JH.PEOPLE[c.who].role + ' ' + HEART(JH.relLv(S, c.who)) + '</div>') : '';
+  set('<div class="card ev">' + wb + '<div class="big">' + c.e + '</div><h2>' + c.title + '</h2><p>' + c.text + '</p></div><div id="chs">' + c.choices.map((x, i) => '<button class="ch" data-i="' + i + '">' + x.l + '</button>').join('') + '</div><div id="rs"></div>', '');
   on('[data-i]', (e) => {
     G.choose(S, +e.dataset.i); hud();
     $('#chs').innerHTML = '<div class="ch" style="background:#edf2ff;border-color:var(--pri)">' + c.choices[+e.dataset.i].l + '</div>';
-    $('#rs').innerHTML = '<div class="res">' + c.res.text + chips(c.res.d) + '</div>';
+    const lvl = (c.res.lvUp || []).map((x) => '<div class="lvline up">💞 ' + JH.relWho(S, x.k) + '과(와)의 사이가 한 단계 올랐다 ' + HEART(x.lv) + '</div>').join('') + (c.res.lvDn || []).map((x) => '<div class="lvline dn">💔 ' + JH.relWho(S, x.k) + '과(와)의 사이가 멀어졌다 ' + HEART(x.lv) + '</div>').join('');
+    const lvm = { met: '<div class="lvline up">💘 ' + JH.relNm(S, 'love') + '과 연락처를 주고받았다.</div>', dating: '<div class="lvline up">💑 ' + JH.relNm(S, 'love') + '과 연애를 시작했다. 이제 일정표에 데이트 칸이 생긴다.</div>', engaged: '<div class="lvline up">💍 ' + JH.relNm(S, 'love') + '과 결혼을 약속했다.</div>', ex: '<div class="lvline dn">💔 연인과 헤어졌다.</div>' };
+    const ls = /^(meeting|blind_date|love_first|love_future|love_cold|breakup)$/.test(c.id) ? (lvm[c.res.love] || '') : '';
+    $('#rs').innerHTML = '<div class="res">' + c.res.text + chips(c.res.d) + lvl + ls + '</div>';
     $('#foot').style.display = 'flex'; $('#foot').innerHTML = '<button class="btn pri" id="nx">계속 ▶</button>'; $('#nx').onclick = go;
     $('#main').scrollTop = 999;
   });
@@ -196,12 +210,12 @@ function eventScreen(c) {
 function miniScreen(c) {
   hud();
   set('<div class="card"><div class="sub">' + (c.act ? '🎮 미니게임' : '📝 전형') + '</div><h2>' + c.title + '</h2>' + (c.intro ? '<div class="sub">' + c.intro + '</div>' : '') + '</div><div id="mg"></div>', '');
-  MG.run(c.data, $('#mg'), (score, mode) => {
-    G.miniDone(S, score, mode); hud();
+  MG.run(c.data, $('#mg'), (score, mode, extra) => {
+    G.miniDone(S, score, mode, extra); hud();
     const pc = Math.round(score * 100);
     let body;
     if (c.cb === 'aMini') body = '<div class="card" style="text-align:center"><div class="sub">결과</div><div class="score">' + pc + '점</div><div>' + c.res.text + '</div>' + chips(c.res.d) + '</div>';
-    else body = '<div class="card" style="text-align:center"><div class="sub">' + ({ doc: '서류 전형', exam: '필기시험', test: '인적성·필기', task: '직무 과제', int: '면접' }[c.stage] || '결과') + ' 점수</div><div class="score">' + pc + '점</div></div>' + (c.res.note ? '<div class="news" style="background:#ffe3e3;border-color:#ffa8a8">⚠️ ' + c.res.note + '</div>' : '') + c.res.lines.map((l) => '<div class="pass ' + (l.ok ? 'ok' : 'no') + '">' + (l.ok ? '✅' : '❌') + ' ' + l.text + '</div>').join('');
+    else body = '<div class="card" style="text-align:center"><div class="sub">' + ({ doc: '서류 전형', exam: '필기시험', test: '인적성·필기', task: '직무 과제', int: '면접' }[c.stage] || '결과') + ' 점수</div><div class="score">' + pc + '점</div></div>' + (c.stage === 'doc' && c.data.apps && c.data.apps.length > 1 ? '<div class="card sub">회사별 서류 점수: ' + c.data.apps.map((a) => (a.co || a.n) + ' ' + Math.round(((c.res.per || {})[a.id] || 0) * 100)).join(' · ') + '</div>' : '') + (c.res.note ? '<div class="news" style="background:#ffe3e3;border-color:#ffa8a8">⚠️ ' + c.res.note + '</div>' : '') + c.res.lines.map((l) => '<div class="pass ' + (l.ok ? 'ok' : 'no') + '">' + (l.ok ? '✅' : '❌') + ' ' + l.text + '</div>').join('');
     set(body, '<button class="btn pri" id="nx">계속 ▶</button>'); $('#nx').onclick = go;
   });
 }
@@ -214,9 +228,9 @@ function noteScreen(c) { hud(); set('<div class="card ev"><div class="big">' + (
 function sumScreen(c) {
   hud();
   const t = c.tuition; let tx = '';
-  if (c.kind === 't') tx += '<div class="card"><b>🎓 이번 학기 학점 ' + c.gpa.toFixed(2) + '</b> <span class="sub">(누적 ' + c.gpaAll.toFixed(2) + ' / 4.5)</span><br><span class="sub">등록금 ' + t.bill + '만원' + (t.sch ? ' (성적 장학금 ' + Math.round(t.sch * 100) + '% 반영)' : '') + ' · 부모님 ' + t.parents + '만 · 학자금 대출 ' + t.loan + '만</span></div>';
+  if (c.kind === 't' && c.gpa != null) tx += '<div class="card"><b>🎓 이번 학기 학점 ' + c.gpa.toFixed(2) + '</b> <span class="sub">(누적 ' + c.gpaAll.toFixed(2) + ' / 4.5)</span><br><span class="sub">등록금 ' + t.bill + '만원' + (t.sch ? ' (성적 장학금 ' + Math.round(t.sch * 100) + '% 반영)' : '') + ' · 부모님 ' + t.parents + '만 · 학자금 대출 ' + t.loan + '만</span></div>';
   tx += '<div class="card"><span class="sub">용돈 +' + c.allow + '만 · 생활비 -' + c.live + '만 · 알바·활동 수입은 위 장면에 반영</span>' + c.lines.map((l) => '<br>' + l).join('') + '</div>';
-  set('<h2>' + c.label + ' 정산</h2>' + tx + '<div class="card"><div class="sub">쉬고 난 뒤의 변화</div>' + chips(c.d) + '</div>', '<button class="btn pri" id="nx">다음 ▶</button>'); $('#nx').onclick = go;
+  set('<h2>' + c.label + ' 정산</h2>' + (c.part ? '<div class="sub" style="margin:-4px 0 8px">' + c.part + '</div>' : '') + tx + '<div class="card"><div class="sub">쉬고 난 뒤의 변화</div>' + chips(c.d) + '</div>', '<button class="btn pri" id="nx">다음 ▶</button>'); $('#nx').onclick = go;
 }
 
 // ---------- 채용
@@ -225,7 +239,7 @@ function hirePickScreen(c) {
   const rn = { 1: '상반기 공채 시즌', 2: '하반기 공채 시즌', 3: '겨울 수시·공공 채용', 4: '졸업 후 상반기', 5: '졸업 후 하반기 (마지막 기회)' }[c.round];
   function draw() {
     set('<h2>📨 ' + rn + '</h2>' + (c.news ? '<div class="news">📰 ' + c.news + '</div>' : '') + (c.conv ? '<div class="news" style="background:#e7f5ff;border-color:#a5d8ff">🪪 ' + c.conv + '에서 정규직 전환 제안이 와 있다. 다음 화면에서 고를 수 있다.</div>' : '') +
-      '<div class="sub" style="margin-bottom:8px">최대 3곳까지 지원한다. 난이도는 지금 내 능력치 기준이다.</div>' +
+      (c.returns && c.returns.length ? '<div class="card rets"><b>💞 돌아온 인연</b>' + c.returns.map((r) => '<div class="ret">' + JH.PEOPLE[r.k].e + ' ' + r.text + '</div>').join('') + '<div class="sub" style="margin-top:6px">이 인연은 지원 점수에 보태진다.</div></div>' : '') + '<div class="sub" style="margin-bottom:8px">최대 3곳까지 지원한다. 난이도는 지금 내 능력치 기준이다.</div>' +
       c.opts.map((o) => '<button class="opt ' + (sel.indexOf(o.id) >= 0 ? 'on ' : '') + (o.lock ? 'lk' : '') + '" data-id="' + o.id + '" ' + (o.lock ? 'data-lk="1"' : '') + '><div class="nm">' + o.i + ' ' + o.n + (o.tier ? '<span class="tier ' + o.tier + '">' + o.tier + '</span>' : '') + '</div><div class="ds">' + (o.lock ? '🔒 ' + o.lock : '지원 비용 ' + o.cost + '만원') + '</div></button>').join(''),
       '<button class="btn pri" id="ap">' + (sel.length ? sel.length + '곳 지원하기 ▶' : (c.last ? '이번엔 지원하지 않는다' : '이번 시즌은 건너뛴다')) + '</button>');
     on('[data-id]', (e) => { if (e.dataset.lk) return; const id = e.dataset.id, i = sel.indexOf(id); if (i >= 0) sel.splice(i, 1); else if (sel.length < c.max) sel.push(id); draw(); });
@@ -241,14 +255,16 @@ function offerScreen(c) {
 
 // ---------- 엔딩
 function endingScreen(c) {
-  const v = G.endingView(S); markDex(c.id); try { localStorage.removeItem(SAVE); } catch (e) { /* */ }
+  const v = G.endingView(S); markDex(c.id); if (v.epi && v.epi.marry) markDex('marry'); try { localStorage.removeItem(SAVE); } catch (e) { /* */ }
   hudOv = null; hud();
-  const seen = Object.keys(dex()).length;
+  const dxx = dex(); const seen = JH.END_ORDER.filter((id) => dxx[id]).length;
   let cf = ''; for (let i = 0; i < 14; i++) cf += '<span class="cf" style="left:' + (i * 7 + 2) + '%;animation-delay:' + (i * 0.25) + 's">' + ['🎉', '✨', '🎊'][i % 3] + '</span>';
   const top = v.top.map((t) => STN[t[0]][2] + ' ' + STN[t[0]][1] + ' ' + Math.round(t[1])).join(' · ');
   set('<div class="end">' + cf + '<div class="em">' + v.e + '</div><div class="stamp">' + v.n + '</div><p class="rise" style="animation-delay:.9s">' + v.body + '</p>' +
     '<div class="card rise" style="text-align:left;animation-delay:1.2s"><b>내가 해 온 일</b><div class="chips">' + (v.summary.length ? v.summary.map((s) => '<span class="chip">' + s + '</span>').join('') : '<span class="chip">특별한 경험 없음</span>') + '</div><div class="sub" style="margin-top:8px">학점 ' + v.gpa.toFixed(2) + ' · 강점 ' + top + ' · 돈 ' + v.cash + '만 · 빚 ' + v.debt + '만</div></div>' +
-    '<div class="card rise" style="text-align:left;animation-delay:1.5s">' + v.hint + '<div class="sub" style="margin-top:6px">엔딩 도감 ' + seen + ' / ' + JH.END_ORDER.length + '</div></div></div>',
+    (v.people.length ? '<div class="card rise people" style="text-align:left;animation-delay:1.35s"><b>4년을 같이 보낸 사람들</b>' + v.people.map((p) => '<div class="pl">' + p.e + ' <b>' + p.nm + '</b> <span class="hr">' + HEART(p.lv) + '</span><div>' + p.line + '</div></div>').join('') + '</div>' : '') +
+    (v.epi ? '<div class="card rise epi' + (v.epi.marry ? ' marry' : '') + '" style="text-align:left;animation-delay:1.5s"><b>' + (v.epi.marry ? '💍 후일담 - 몇 년 뒤, 결혼' : '📖 후일담') + '</b><p style="margin:6px 0 0">' + v.epi.text + '</p></div>' : '') +
+    '<div class="card rise" style="text-align:left;animation-delay:1.7s">' + v.hint + '<div class="sub" style="margin-top:6px">엔딩 도감 ' + seen + ' / ' + JH.END_ORDER.length + (dxx.marry ? ' · 결혼 후일담 ' + dxx.marry + '번' : '') + '</div></div></div>',
     '<button class="btn sm" id="dx">📖 도감</button><button class="btn pri" id="again">다시 하기 ▶</button>');
   $('#dx').onclick = () => openMenu('dex'); $('#again').onclick = title;
 }
@@ -263,13 +279,17 @@ function openMenu(tab) {
       if (!S) b = '<div class="card">게임을 시작하면 볼 수 있다.</div>';
       else b = '<div class="card"><div class="stl">' + JH.STATS.map((s) => '<div class="sr"><span>' + s[2] + ' ' + s[1] + '</span><span class="b"><i style="width:' + S.st[s[0]] + '%"></i></span><b>' + Math.round(S.st[s[0]]) + '</b></div>').join('') + '</div></div>' +
         '<div class="card">🎓 학점 ' + S.gpa.toFixed(2) + ' / 4.5<br><span class="sub">직무 경험이 서류에서 가장 크게 본다. 학점만 올린 캐릭터는 막힌다.</span></div><div class="card"><b>경험 기록</b><div class="chips">' + (G.summary(S).map((x) => '<span class="chip">' + x + '</span>').join('') || '<span class="sub">아직 없음</span>') + '</div></div>';
+    } else if (t === 'rel') {
+      if (!S) b = '<div class="card">게임을 시작하면 볼 수 있다.</div>';
+      else b = '<div class="sub" style="margin:0 2px 8px">같은 이름의 사람들이 4년 내내 나온다. 따로 칸을 쓰지 않아도, 관련된 활동을 하면 같이 가까워진다.</div>' + G.relView(S).map((r) => '<div class="card rv ' + (r.met ? '' : 'no') + '"><div class="rt"><span class="re">' + (r.met ? r.e : '❔') + '</span><div><b>' + (r.met ? r.nm : '아직 만나지 못한 사람') + '</b> <span class="sub">' + r.role + '</span><div class="hr">' + HEART(r.met ? r.lv : 0) + (r.st ? ' <span class="sub">' + r.st + '</span>' : '') + '</div></div></div>' +
+        (r.met ? '<div class="rbar"><i style="width:' + Math.min(100, Math.round((r.next ? r.v / r.next : 1) * 100)) + '%"></i></div><div class="sub">' + (r.lv >= 4 ? '가장 가까운 사이' : '다음 단계까지 ' + Math.max(0, Math.ceil(r.next - r.v)) + ' 더') + ' · 같이 오르는 활동: ' + r.how + '</div>' : '<div class="sub">만나는 계기: ' + r.intro + '</div>') + '</div>').join('');
     } else if (t === 'dex') {
       const d = dex();
-      b = '<div class="dx">' + JH.END_ORDER.map((id) => { const E = JH.ENDINGS[id]; const n = d[id]; return n ? '<div class="it"><div class="e">' + E.e + '</div><b>' + E.n + '</b><div class="sub">' + n + '번 도달</div></div>' : '<div class="it no"><div class="e">❔</div>아직 못 본 갈래</div>'; }).join('') + '</div>';
+      b = '<div class="dx">' + JH.END_ORDER.map((id) => { const E = JH.ENDINGS[id]; const n = d[id]; return n ? '<div class="it"><div class="e">' + E.e + '</div><b>' + E.n + '</b><div class="sub">' + n + '번 도달</div></div>' : '<div class="it no"><div class="e">❔</div>아직 못 본 갈래</div>'; }).join('') + (d.marry ? '<div class="it"><div class="e">💍</div><b>결혼 후일담</b><div class="sub">' + d.marry + '번 도달</div></div>' : '<div class="it no"><div class="e">❔</div>결혼 후일담은 아직</div>') + '</div>';
     } else {
       b = '<div class="card"><button class="btn" id="rs">처음 화면으로 (저장은 유지)</button></div>';
     }
-    ov.innerHTML = '<div style="display:flex;gap:6px;margin-bottom:10px"><button class="tab btn sm ' + (t === 'stat' ? 'pri' : '') + '" data-t="stat">📊 능력치</button><button class="btn sm ' + (t === 'dex' ? 'pri' : '') + '" data-t="dex">📖 도감</button><button class="btn sm ' + (t === 'etc' ? 'pri' : '') + '" data-t="etc">⚙️ 기타</button><button class="btn sm" id="cl" style="margin-left:auto">닫기</button></div>' + b;
+    ov.innerHTML = '<div style="display:flex;gap:6px;margin-bottom:10px"><button class="tab btn sm ' + (t === 'stat' ? 'pri' : '') + '" data-t="stat">📊 능력치</button><button class="btn sm ' + (t === 'rel' ? 'pri' : '') + '" data-t="rel">💞 관계</button><button class="btn sm ' + (t === 'dex' ? 'pri' : '') + '" data-t="dex">📖 도감</button><button class="btn sm ' + (t === 'etc' ? 'pri' : '') + '" data-t="etc">⚙️ 기타</button><button class="btn sm" id="cl" style="margin-left:auto">닫기</button></div>' + b;
     on('[data-t]', (e) => draw(e.dataset.t), ov); $('#cl', ov).onclick = () => { ov.remove(); menuOn = false; };
     if (t === 'etc') $('#rs', ov).onclick = () => { ov.remove(); menuOn = false; title(); };
   }
@@ -281,8 +301,9 @@ globalThis.JHUI = {
   get S() { return S; }, go, dispatch, title, setup, hud,
   state(x) { S = x; hud(); },
   demoScene(actId, slot) { const a = JH.ACT[actId]; set(stageHtml(a.sc, slot || 0, a.n, '') + '<div class="prog"><i class="on"></i><i></i><i></i><i></i></div><div class="cap"><b>' + a.i + ' ' + a.n + '</b>' + a.L[0] + '</div>' + chips({ hp: a.d[0], mp: a.d[1], st: Object.assign({}, a.g) }), '<button class="btn">건너뛰기 ⏭</button><button class="btn pri">다음 ▶</button>'); },
-  demoMini(kind) { const data = G.mini(S, kind); set('<div class="card"><div class="sub">🎮 미니게임</div><h2>' + G.MINI_TITLE[kind] + '</h2></div><div id="mg"></div>', ''); MG.run(data, $('#mg'), () => {}); },
+  demoMini(kind, ctx, given) { const data = given || G.mini(S, kind, ctx || { level: 2, apps: [{ id: 'mid', co: '세림테크', need: ['직무이해', '책임'] }, { id: 'big', co: '한울전자', need: ['협업', '문제해결'] }] }); set('<div class="card"><div class="sub">🎮 미니게임</div><h2>' + G.MINI_TITLE[kind] + '</h2></div><div id="mg"></div>', ''); MG.run(data, $('#mg'), () => {}); },
   openMenu,
+  demoEvent(id) { const e = JH.EV[id]; const c = { t: 'event', id, title: e.t, e: e.e, text: typeof e.x === 'function' ? e.x(S) : e.x, choices: e.ch.map((x) => ({ l: typeof x.l === 'function' ? x.l(S) : x.l })), res: null, who: e.who || null }; S.cur = c; eventScreen(c); },
 };
 hud(); title();
 })();

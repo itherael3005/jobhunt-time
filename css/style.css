@@ -168,3 +168,40 @@ h2{margin:2px 0 8px;font-size:18px;letter-spacing:-.3px}
 .seg{display:flex;gap:8px;margin-bottom:10px}.seg .opt{margin:0;text-align:center;padding:8px 6px}
 input.nm{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:16px;font-family:inherit}
 .ov{position:absolute;inset:0;background:var(--bg);z-index:15;overflow-y:auto;padding:12px 12px 90px}
+/* ---- 2턴 학기·인물·새 미니게임 (판 2) */
+#hud .lab small{font-size:11px;font-weight:600;opacity:.8;margin-left:4px}
+#hud .pip.h1{margin-left:3px}
+.partbar{display:flex;gap:6px;margin:-2px 0 10px}
+.partbar .pt{flex:1;text-align:center;font-size:12px;font-weight:700;padding:5px 4px;border-radius:10px;background:#e4e8f5;color:#7a82a6}
+.partbar .pt.on{background:var(--pri);color:#fff}.partbar .pt.done{background:#cfd8f7;color:#3b4a9a}
+.whob{display:inline-block;background:#fff4e6;border:1px solid #ffd8a8;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:700;margin:0 auto 4px;color:#a14d00}
+.ev{text-align:center}.ev p{text-align:left}
+.chip.rl{background:#fff0f6;color:#a61e4d}.chip.lvup{background:#ffd6e7;color:#a61e4d}
+.lvline{margin-top:8px;padding:7px 10px;border-radius:10px;font-weight:700;font-size:13.5px}
+.lvline.up{background:#ffe8f1;color:#a61e4d}.lvline.dn{background:#edf0f7;color:#495057}
+.rets{background:#fff0f6;border:1px solid #fcc2d7}.rets .ret{margin-top:6px;font-size:13.5px}
+.people .pl{margin-top:8px;font-size:13.5px}.people .hr{color:#e64980;font-size:12px}
+.epi{background:#f3f0ff;border:1px solid #d0bfff}.epi.marry{background:#fff0f6;border-color:#fcc2d7}
+.rv .rt{display:flex;gap:10px;align-items:center}.rv .re{font-size:34px;width:44px;text-align:center}.rv .hr{color:#e64980;font-weight:800;letter-spacing:1px}
+.rv.no{opacity:.6}.rbar{height:7px;border-radius:4px;background:#ffe3ee;margin:8px 0 4px;overflow:hidden}.rbar i{display:block;height:100%;background:#f06595}
+/* 미니게임 */
+.cx{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:#e7f0ff;color:#2b4fb4;margin:0 3px 2px 0;white-space:nowrap}
+.cx.tp{background:#ffe8cc;color:#a14d00}.chiprow{text-align:left;margin-top:8px}
+.jd{text-align:left}.jd .jr{margin-top:6px;font-size:13.5px}
+.cards{display:grid;gap:7px}
+.cardx{display:flex;gap:8px;text-align:left;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;align-items:flex-start}
+.cardx .no{width:22px;font-size:20px;color:var(--pri);flex:none;line-height:1.2}
+.cardx .tx{flex:1;font-size:14px;line-height:1.5}.cardx small{color:var(--sub);font-weight:600}.cardx small.rd{color:#c92a2a}
+.cardx.on{border-color:var(--pri);background:#edf2ff}.cardx.off{opacity:.4}
+.cnt{margin-top:8px;text-align:right;font-weight:800;color:var(--sub);font-size:13px}.cnt.over{color:#c92a2a}
+.bubble.fu{background:#ffe8cc;border-color:#ffa94d}
+.bubble small{font-weight:600;color:var(--sub)}
+.mine{margin-top:10px;padding:8px 10px;border-radius:12px;background:#f1f3f9;text-align:left}
+.mg .o.pk{background:#edf2ff;border-color:var(--pri)}
+.mg .q.qq{font-size:17px;text-align:left;line-height:1.55;background:#fff;border-radius:12px;padding:10px 12px;border:1.5px solid var(--line)}
+.mg .q.qq.fig,.mg .q.qq.seq{text-align:center;letter-spacing:2px}
+.tb{width:100%;border-collapse:collapse;margin:0 0 10px;font-size:13.5px;background:#fff;border-radius:10px;overflow:hidden}
+.tb th,.tb td{border:1px solid #dfe4f2;padding:6px 4px;text-align:center}.tb th{background:#eef1fb;font-weight:800}
+.ov > div:first-child .btn{min-height:38px;font-size:13px;padding:0 6px;white-space:nowrap;flex:1 1 auto}
+.ov > div:first-child{flex-wrap:nowrap}
+.mg .opts.figo .o{font-size:24px;text-align:center;letter-spacing:2px}
