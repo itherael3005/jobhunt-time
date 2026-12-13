@@ -66,6 +66,7 @@ G.newGame = function (o) {
   S.flags = {}; S.seen = {}; S.delayed = []; S.used = {}; S.hist = [];
   S.rel = { rival: 0, senior: 0, prof: 0, boss: 0, love: 0 }; S.met = {}; S.love = { st: 'none', name: null, via: null, neglect: 0, exes: 0 };
   applySpec(S, sp);
+  startLove(S, sp.love);
   S.sched = buildSched(); S.i = 0; S.pc = 0; S.leaves = 0; S.forced = 0;
   S.hire = { fails: 0, eco: 0, rounds: 0, gap: 0 }; S.hr = null;
   S.queue = []; S.cur = null; S.ending = null; S.touched = {}; S.news = null;
@@ -82,6 +83,19 @@ function begin(S) {
 }
 G.begin = begin;
 G.isLove = (S) => S.love.st === 'dating' || S.love.st === 'engaged';
+// 데이트를 할 수 있는 사이(썸 포함)
+G.loveOn = (S) => S.love.st === 'met' || G.isLove(S);
+// 새 연애 상대 이름(지금·예전 상대와 겹치지 않게)
+G.newName = function (S) { const used = [S.love.name].concat(S.love.names || []); const L = JH.LOVE_NAMES.filter((n) => used.indexOf(n) < 0); return pick(S, L.length ? L : JH.LOVE_NAMES); };
+// 시작 때 고른 연애 상태: 없음 / 썸 / 연애 중
+function startLove(S, v) {
+  if (v !== 'some' && v !== 'dating') return;
+  const L = S.love; L.name = G.newName(S); L.via = 'start'; L.neglect = 0; S.met.love = 1;
+  if (v === 'some') { L.st = 'met'; S.rel.love = 8; S.flags.some_start = 1; }
+  else { L.st = 'dating'; S.rel.love = 10; S.flags.ever_dated = 1; S.flags.dating_start = 1; tag(S, 'dating'); }
+}
+// 지금까지 한 활동(이번 판에서 실제로 고른 것)
+G.did = function (S, ids) { let n = 0; for (const y in S.used) for (const id of ids) n += S.used[y][id] || 0; return n; };
 
 // ---------- 능력치
 function snap(S) { return { hp: S.hp, mp: S.mp, cash: S.cash, debt: S.debt, st: Object.assign({}, S.st), gpa: S.gpa }; }
@@ -101,7 +115,8 @@ function tag(S, k, n) { S.tags[k] = (S.tags[k] || 0) + (n == null ? 1 : n); }
 function condMult(S) { return (S.hp < 20 ? 0.55 : S.hp < 40 ? 0.8 : 1) * (S.mp < 20 ? 0.6 : S.mp < 40 ? 0.85 : 1); }
 function loveSet(S, v) {
   const L = S.love;
-  if (v === 'met_meeting') { L.st = 'met'; L.name = '다온'; L.via = 'meeting'; S.met.love = 1; L.neglect = 0; }
+  if (v === 'met') { L.st = 'met'; S.met.love = 1; L.neglect = 0; if (!L.name) L.name = G.newName(S); }
+  else if (v === 'met_meeting') { L.st = 'met'; L.name = '다온'; L.via = 'meeting'; S.met.love = 1; L.neglect = 0; }
   else if (v === 'met_blind') { L.st = 'met'; L.name = '해솔'; L.via = 'blind'; S.met.love = 1; L.neglect = 0; }
   else if (v === 'dating') { L.st = 'dating'; L.neglect = 0; S.met.love = 1; S.flags.ever_dated = 1; }
   else if (v === 'engaged') { L.st = 'engaged'; L.neglect = 0; S.flags.engaged = 1; }
@@ -117,8 +132,9 @@ function applyFx(S, fx) {
   if (fx.meet) S.met[fx.meet] = 1;
   if (fx.job && JH.JOBS[fx.job]) { S.job = fx.job; if (S.spec) S.spec.job = fx.job; }
   if (fx.want && S.spec) { let i = JH.WANTS.findIndex((w) => w.k === S.spec.want); i = clamp(i + fx.want, 0, JH.WANTS.length - 1); S.spec.want = JH.WANTS[i].k; S.want = JH.WANTS[i].v; }
+  if (fx.lp) { const L = S.love; if (L.name !== fx.lp.name) { if (L.name) (L.names = L.names || []).push(L.name); S.rel.love = 0; L.neglect = 0; } L.name = fx.lp.name; L.via = fx.lp.via || null; }
   if (fx.love) loveSet(S, fx.love);
-  if (fx.rel) for (const k in fx.rel) { if (S.met[k] || (k === 'love' && G.isLove(S))) S.rel[k] = clamp((S.rel[k] || 0) + fx.rel[k], 0, 30); }
+  if (fx.rel) for (const k in fx.rel) { if (S.met[k] || (k === 'love' && G.loveOn(S))) S.rel[k] = clamp((S.rel[k] || 0) + fx.rel[k], 0, 30); }
   vit(S);
 }
 
@@ -133,7 +149,7 @@ G.avail = function (S, a, plan, slotIdx) {
   const spend = plan.reduce((n, id) => n + (id ? Math.max(0, -JH.ACT[id].d[2]) : 0), 0);
   if (a.d[2] < 0 && S.cash < spend + -a.d[2]) return '돈이 모자람';
   if (a.id === 'intern_conv' && (S.tags.intern_conv || 0) >= 2) return '두 번까지';
-  if ((a.id === 'date' || a.id === 'rolling') && plan.indexOf(a.id) >= 0) return '한 턴에 한 번';
+  if ((a.id === 'date' || a.id === 'rolling' || a.id === 'blind_act' || a.id === 'meeting_act') && plan.indexOf(a.id) >= 0) return '한 턴에 한 번';
   return null;
 };
 G.forcedSlots = (S) => Math.min(S.forced || 0, S.P.slots);
@@ -175,10 +191,13 @@ G.commit = function (S, plan) {
     if (a.gpa && !s.forced) { S.gpaPrior = Math.min(4.3, S.gpaPrior + a.gpa * cm); calcGpa(S); }
     // 같이 오르는 친밀도 (만난 사람만)
     const rl = []; const ra = JH.REL_ACT[a.id];
-    if (ra && !s.forced) for (const k in ra) { if (S.met[k] && (k !== 'love' || G.isLove(S))) { const lb = JH.relLv(S, k); S.rel[k] = clamp(S.rel[k] + ra[k] * rf, 0, 30); rl.push({ k, up: JH.relLv(S, k) > lb }); } }
+    if (ra && !s.forced) for (const k in ra) { if (S.met[k] && (k !== 'love' || G.loveOn(S))) { const lb = JH.relLv(S, k); S.rel[k] = clamp(S.rel[k] + ra[k] * rf, 0, 30); rl.push({ k, up: JH.relLv(S, k) > lb }); } }
     vit(S);
     const n = (S.seen['L:' + a.id] = (S.seen['L:' + a.id] || 0) + 1);
-    let text = a.L[(n - 1 + Math.floor(rnd(S) * 2)) % a.L.length];
+    const LL = (a.Lsome && S.love.st === 'met') ? a.Lsome : a.L;
+    let text = LL[(n - 1 + Math.floor(rnd(S) * 2)) % LL.length];
+    // 결과가 갈리는 활동(소개팅·미팅): 잘 됨 / 애매 / 망함
+    if (a.out && !s.forced) { const o = a.out(S, () => rnd(S)); applyFx(S, o.fx); text = o.r; }
     text = text.replace(/\{love\}/g, JH.relNm(S, 'love'));
     const d = diff(before, S);
     q.push({ t: 'scene', act: a.id, slot: s.slot, forced: !!s.forced, n: a.n, i: a.i, sc: a.sc, text: s.fill ? '일정이 비어 있어 그냥 쉬었다.' : text, d, rl });
@@ -254,6 +273,9 @@ TASK.events = function (S) {
   // 꼭 나와야 하는 사건(졸업 유예 신청 기간 등)
   pool.filter((e) => e.force).forEach((e) => { steps.push(mkEvent(S, e)); });
   pool = pool.filter((e) => !e.force);
+  // 이번 턴에 소개팅·미팅을 직접 나갔으면 무작위 미팅·소개팅 사건은 겹쳐 뜨지 않는다
+  const pl = S.plan || [];
+  if (pl.indexOf('blind_act') >= 0 || pl.indexOf('meeting_act') >= 0) pool = pool.filter((e) => e.id !== 'meeting' && e.id !== 'blind_date');
   while (n > 0 && pool.length) {
     let tot = 0; pool.forEach((e) => { tot += e.w * (e.ppl ? 1.8 : 1); }); let r = rnd(S) * tot, ch = pool[0];
     for (const e of pool) { r -= e.w * (e.ppl ? 1.8 : 1); if (r <= 0) { ch = e; break; } }
@@ -292,9 +314,17 @@ function termGpa(S) {
   return clamp(g, 0.3, 4.5);
 }
 function loveTick(S, lines) {
-  const L = S.love; if (!G.isLove(S)) return;
-  const nm = JH.relNm(S, 'love'); const pl = S.plan || [];
+  const L = S.love; const nm = JH.relNm(S, 'love'); const pl = S.plan || [];
   const dated = pl.indexOf('date') >= 0 || pl.indexOf('friends') >= 0;
+  // 썸: 만날 시간을 안 내면 흐지부지된다
+  if (L.st === 'met') {
+    if (dated) { L.neglect = 0; return; }
+    L.neglect++; S.rel.love = Math.max(0, S.rel.love - 1.5);
+    if (L.neglect >= 3 || S.rel.love <= 0) { lines.push(nm + '과의 썸은 연락이 뜸해지다 흐지부지 끝났다. 바빴다는 말밖에 할 말이 없다.'); loveSet(S, 'none'); S.mp -= 2; }
+    else if (L.neglect === 2) lines.push(nm + '과 연락이 뜸해졌다. 이대로면 흐지부지될 것 같다.');
+    return;
+  }
+  if (!G.isLove(S)) return;
   if (dated) { L.neglect = 0; S.mp += 2; }
   else { L.neglect++; S.rel.love = Math.max(0, S.rel.love - 1.0); S.mp -= 1; if (L.neglect === 1) lines.push(nm + '과 만날 시간을 못 냈다. 연락이 뜸해지는 게 느껴진다.'); }
   S.cash -= 2;
@@ -511,6 +541,9 @@ G.offerPick = function (S, idx) {
   if (o.low) { S.mp -= 4; S.flags.lowpay = 1; vit(S); text += ' 희망보다 낮지만 첫 경력으로 삼기로 했다.'; }
   c.res = { text, accepted: o };
   S.accepted = o; S.queue = []; S.ending = o.id; S.endCo = o.co; S.endSal = o.sal || null;
+  // 합격 소식을 연인과 나누는 자리(연애를 이어 온 판에서만)
+  const pe = JH.EV.love_promise;
+  if (pe && pe.cond(S)) S.queue = [mkEvent(S, pe)];
 };
 function endFail(S) {
   S.queue = [];

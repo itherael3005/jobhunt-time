@@ -83,7 +83,7 @@ function setup(sp0, page0) {
     const T = G.newGame({ seed: 1, spec: sp });
     const nm = (k) => { const x = JH.specOpt(k, sp[k]); return x ? x[1] : '-'; };
     const ml = (k) => { const f = JH.specField(k); const v = sp[k] || []; return v.length ? f.o.filter((x) => v.indexOf(x[0]) >= 0).map((x) => x[1]).join(', ') : '없음'; };
-    const rows = [['학교', JH.SCHOOL[sp.school].n], ['전공', JH.MAJORS[sp.major].n], ['학점', nm('gpa')], ['토익', nm('toeic')], ['말하기', nm('speak')], ['제2외국어', nm('lang2')], ['자격증', ml('cert')], ['대외활동', ml('act')], ['공모전', nm('contest')], ['인턴·알바', ml('work')], ['프로젝트', nm('proj')], ['해외', nm('abroad')], ['AI·코딩', nm('digital')], ['성별·병역', nm('sex')], ['집·사는 곳', nm('fam') + ' · ' + nm('home')]];
+    const rows = [['학교', JH.SCHOOL[sp.school].n], ['전공', JH.MAJORS[sp.major].n], ['학점', nm('gpa')], ['토익', nm('toeic')], ['말하기', nm('speak')], ['제2외국어', nm('lang2')], ['자격증', ml('cert')], ['대외활동', ml('act')], ['공모전', nm('contest')], ['인턴·알바', ml('work')], ['프로젝트', nm('proj')], ['해외', nm('abroad')], ['AI·코딩', nm('digital')], ['성별·병역', nm('sex')], ['집·사는 곳', nm('fam') + ' · ' + nm('home')], ['연애 상태', nm('love') === '-' ? '없음' : nm('love')]];
     const met = JH.PEOPLE_ORDER.filter((k) => k !== 'love' && T.met[k]).map((k) => JH.PEOPLE[k].e + ' ' + JH.PEOPLE[k].who).join(', ');
     return '<div class="card"><b>내 스펙</b><table class="spt">' + rows.map((r) => '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '</table></div>' +
       '<div class="card"><b>목표</b><div class="sub" style="margin-top:4px">' + JH.JOBS[sp.job].i + ' ' + JH.JOBS[sp.job].n + ' · ' + JH.INDS[sp.ind] + ' · 희망 초봉 ' + JH.wantN(sp.want) + '</div></div>' +
@@ -129,7 +129,7 @@ function prefill() {
   const cap = S.P.slots - G.forcedSlots(S), out = [];
   for (const id of (S.lastPlan || [])) { const a = JH.ACT[id]; if (!a) continue; if (G.slotsFilled(S, out) + a.s > cap) continue; if (!G.avail(S, a, out, out.length)) out.push(id); }
   // 연애 중이면 데이트 칸을 먼저 채워 둔다(빼도 된다)
-  if (G.isLove(S) && out.indexOf('date') < 0 && out.indexOf('friends') < 0) {
+  if (G.loveOn(S) && out.indexOf('date') < 0 && out.indexOf('friends') < 0) {
     for (let t = 0; t < 2; t++) { if (!G.avail(S, JH.ACT.date, out, out.length)) { out.push('date'); break; } if (out.length) out.pop(); }
   }
   return out;
@@ -147,7 +147,7 @@ function planScreen() {
   const pv = '<div class="pv"><span class="chip">예상</span><span class="chip ' + (hp >= 0 ? 'up' : 'dn') + '">❤️ ' + (hp >= 0 ? '+' : '') + hp + '</span><span class="chip ' + (mp >= 0 ? 'up' : 'dn') + '">🧠 ' + (mp >= 0 ? '+' : '') + mp + '</span><span class="chip ' + (cash >= 0 ? 'up' : 'dn') + '">💰 ' + (cash >= 0 ? '+' : '') + cash + '만</span></div>';
   const lowW = S.hp < 30 ? '<div class="news" style="background:#ffe3e3;border-color:#ffa8a8">⚠️ 체력이 바닥이다. 쉬는 칸이 없으면 쓰러질 수 있다.</div>' : S.mp < 25 ? '<div class="news" style="background:#ffe3e3;border-color:#ffa8a8">⚠️ 멘탈이 위험하다. 번아웃이 가까워 온다.</div>' : '';
   const banner = '<div class="banner stage env-' + ({ spring: 'outdoor', summer: 'outdoor', fall: 'home', winter: 'night' }[p.season]) + ' t' + ({ spring: 0, summer: 1, fall: 2, winter: 2 }[p.season]) + '"><div class="tint"></div><div class="pa" style="left:20%;top:56%;font-size:46px"><i class="a-bob">' + avatar() + '</i></div><div class="pa" style="left:62%;top:30%;font-size:26px">' + ({ spring: '🌸', summer: '🌞', fall: '🍂', winter: '❄️' }[p.season]) + '</div><div class="pa" style="left:80%;top:50%;font-size:46px">' + (p.k === 'post' ? '🏙️' : p.k === 'v' ? '🏖️' : '🏫') + '</div><div class="pa" style="left:44%;top:60%;font-size:26px"><i class="a-slide">' + (p.k === 'post' ? '📄' : '🚶') + '</i></div><div class="pa" style="left:92%;top:68%;font-size:26px">🌳</div><div class="tag">' + p.label + (p.hire ? ' · 채용 시즌' : '') + '</div></div>' + (p.part ? '<div class="partbar"><span class="pt ' + (p.half === 1 ? 'on' : 'done') + '">전반 · 개강~중간고사</span><span class="pt ' + (p.half === 2 ? 'on' : '') + '">후반 · 중간 이후~기말</span></div>' : '');
-  set(banner + (S.pc === 0 ? '<div class="news" style="background:#e7f5ff;border-color:#a5d8ff">👆 빈 칸을 눌러 활동을 고르면 한 턴이 진행된다. 정규 학기는 전반·후반 두 턴, 방학은 한 턴이다. 4학년 1학기 후반에 첫 공채가 열리고, \'수시 공고 지원\'으로는 언제든 낼 수 있다. 목표: ' + JH.JOBS[S.job].n + ' · ' + JH.INDS[S.ind] + ' · 희망 초봉 ' + JH.wantN(S.spec.want) + '</div>' : '') + (S.news ? '<div class="news">📰 ' + S.news + '</div>' : '') + lowW + rows.join('') + pv +
+  set(banner + (S.pc === 0 ? '<div class="news" style="background:#e7f5ff;border-color:#a5d8ff">👆 빈 칸을 눌러 활동을 고르면 한 턴이 진행된다. 정규 학기는 전반·후반 두 턴, 방학은 한 턴이다. 4학년 1학기 후반에 첫 공채가 열리고, \'수시 공고 지원\'으로는 언제든 낼 수 있다. 목표: ' + JH.JOBS[S.job].n + ' · ' + JH.INDS[S.ind] + ' · 희망 초봉 ' + JH.wantN(S.spec.want) + (G.loveOn(S) ? '<br>💞 ' + JH.relNm(S, 'love') + (S.love.st === 'met' ? '과 썸 타는 중' : '과 연애 중') + '. 데이트 칸을 빼면 관계가 식는다.' : '') + '</div>' : '') + (S.news ? '<div class="news">📰 ' + S.news + '</div>' : '') + lowW + rows.join('') + pv +
     '<div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap"><button class="btn sm" id="stt">📊 능력치</button><button class="btn sm" id="rls">💞 관계</button>' + (G.canLeave(S) ? '<button class="btn sm" id="lv">🛌 이번 학기 휴학</button>' : '') + (used < cap ? '<button class="btn sm" id="fillr">빈 칸은 쉬기</button>' : '') + '</div>',
     '<button class="btn pri" id="run" ' + (used < cap ? 'disabled' : '') + '>이 일정으로 진행 ▶</button>');
   on('[data-i]', (e) => openSheet(+e.dataset.i));
@@ -233,8 +233,8 @@ function eventScreen(c) {
     G.choose(S, +e.dataset.i); hud();
     $('#chs').innerHTML = '<div class="ch" style="background:#edf2ff;border-color:var(--pri)">' + c.choices[+e.dataset.i].l + '</div>';
     const lvl = (c.res.lvUp || []).map((x) => '<div class="lvline up">💞 ' + JH.relWho(S, x.k) + '과(와)의 사이가 한 단계 올랐다 ' + HEART(x.lv) + '</div>').join('') + (c.res.lvDn || []).map((x) => '<div class="lvline dn">💔 ' + JH.relWho(S, x.k) + '과(와)의 사이가 멀어졌다 ' + HEART(x.lv) + '</div>').join('');
-    const lvm = { met: '<div class="lvline up">💘 ' + JH.relNm(S, 'love') + '과 연락처를 주고받았다.</div>', dating: '<div class="lvline up">💑 ' + JH.relNm(S, 'love') + '과 연애를 시작했다. 이제 일정표에 데이트 칸이 생긴다.</div>', engaged: '<div class="lvline up">💍 ' + JH.relNm(S, 'love') + '과 결혼을 약속했다.</div>', ex: '<div class="lvline dn">💔 연인과 헤어졌다.</div>' };
-    const ls = /^(meeting|blind_date|love_first|love_future|love_cold|breakup)$/.test(c.id) ? (lvm[c.res.love] || '') : '';
+    const lvm = { met: '<div class="lvline up">💘 ' + JH.relNm(S, 'love') + '과 썸이 시작됐다. 데이트 칸으로 이어 가자.</div>', dating: '<div class="lvline up">💑 ' + JH.relNm(S, 'love') + '과 연애를 시작했다. 이제 일정표에 데이트 칸이 생긴다.</div>', engaged: '<div class="lvline up">💍 ' + JH.relNm(S, 'love') + '과 결혼을 약속했다.</div>', ex: '<div class="lvline dn">💔 연인과 헤어졌다.</div>' };
+    const ls = /^(meeting|blind_date|love_first|love_future|love_cold|breakup|crush_me|crush_got|crush_tempt|love_promise)$/.test(c.id) ? (lvm[c.res.love] || '') : '';
     $('#rs').innerHTML = '<div class="res">' + c.res.text + chips(c.res.d) + lvl + ls + '</div>';
     $('#foot').style.display = 'flex'; $('#foot').innerHTML = '<button class="btn pri" id="nx">계속 ▶</button>'; $('#nx').onclick = go;
     $('#main').scrollTop = 999;

@@ -49,6 +49,7 @@ JH.SPEC_PAGES = [
   { t: '생활', fields: [
     { k: 'fam', t: '집안 형편 (용돈·등록금 지원)', o: [o('high', '여유', '용돈 넉넉'), o('mid', '보통', '반반'), o('low', '빠듯', '대출 필요')] },
     { k: 'home', t: '사는 곳 (생활비·체력)', o: [o('home', '본가', '생활비 낮음'), o('dorm', '기숙사'), o('solo', '자취', '월세 높음')] },
+    { k: 'love', t: '연애 상태', ds: '썸·연애 중이면 관계가 앞에서 시작한다. 대신 데이트에 시간을 안 쓰면 식는다(취업 준비 시간과 맞바꿈)', o: [o('none', '없음', '소개팅·미팅·고백으로 만날 수 있다'), o('some', '썸', '연락하는 사람이 있다'), o('dating', '연애 중', '처음부터 데이트 칸이 생긴다')] },
   ] },
 ];
 // 관심 직무: tg=이 직무에 맞는 경험, st=이 직무에서 보는 능력치
@@ -80,13 +81,13 @@ JH.WANTS = [
 // 미리 만든 인물(귀찮은 사람용)
 JH.PRESETS = [
   { n: '평범한 문과생', e: '📚', ds: '수도권 인문, 학점 3점대 초반, 토익 700점대, 동아리·카페 알바',
-    s: { sex: 'f', school: 'metro', major: 'hum', gpa: 'g3', toeic: 't2', speak: 's1', lang2: 'l0', cert: ['comp', 'hist'], act: ['club'], contest: 'c0', work: ['svc'], proj: 'p1', abroad: 'a0', digital: 'd1', fam: 'mid', home: 'home', job: 'sales', ind: 'retail', want: 'w3' } },
+    s: { sex: 'f', school: 'metro', major: 'hum', gpa: 'g3', toeic: 't2', speak: 's1', lang2: 'l0', cert: ['comp', 'hist'], act: ['club'], contest: 'c0', work: ['svc'], proj: 'p1', abroad: 'a0', digital: 'd1', fam: 'mid', home: 'home', love: 'none', job: 'sales', ind: 'retail', want: 'w3' } },
   { n: '학점만 높은 공대생', e: '🔩', ds: '지방 거점 국립 공학, 학점 4점대, 경험은 거의 없음',
-    s: { sex: 'mm', school: 'natl', major: 'eng', gpa: 'g5', toeic: 't1', speak: 's0', lang2: 'l0', cert: ['tech'], act: [], contest: 'c0', work: [], proj: 'p1', abroad: 'a0', digital: 'd2', fam: 'mid', home: 'dorm', job: 'eng', ind: 'elec', want: 'w4' } },
+    s: { sex: 'mm', school: 'natl', major: 'eng', gpa: 'g5', toeic: 't1', speak: 's0', lang2: 'l0', cert: ['tech'], act: [], contest: 'c0', work: [], proj: 'p1', abroad: 'a0', digital: 'd2', fam: 'mid', home: 'dorm', love: 'none', job: 'eng', ind: 'elec', want: 'w4' } },
   { n: '경험 많은 상경생', e: '🧾', ds: '지방 사립 상경, 학점 2점대 후반, 알바·인턴·학생회를 두루',
-    s: { sex: 'f', school: 'local', major: 'biz', gpa: 'g2', toeic: 't2', speak: 's1', lang2: 'l0', cert: ['acct', 'comp'], act: ['lead', 'sup'], contest: 'c1', work: ['svc', 'office', 'iexp'], proj: 'p2', abroad: 'a0', digital: 'd1', fam: 'low', home: 'solo', job: 'mgmt', ind: 'any', want: 'w2' } },
+    s: { sex: 'f', school: 'local', major: 'biz', gpa: 'g2', toeic: 't2', speak: 's1', lang2: 'l0', cert: ['acct', 'comp'], act: ['lead', 'sup'], contest: 'c1', work: ['svc', 'office', 'iexp'], proj: 'p2', abroad: 'a0', digital: 'd1', fam: 'low', home: 'solo', love: 'none', job: 'mgmt', ind: 'any', want: 'w2' } },
   { n: '스펙 탄탄 컴공생', e: '🚀', ds: '인서울 컴퓨터, 학점 3점대 후반, 장기 인턴·공모전 수상·교환학생',
-    s: { sex: 'mm', school: 'seoul', major: 'cs', gpa: 'g4', toeic: 't3', speak: 's2', lang2: 'l0', cert: ['data', 'ipe'], act: ['soc'], contest: 'c2', work: ['ilong'], proj: 'p3', abroad: 'a2', digital: 'd3', fam: 'high', home: 'dorm', job: 'dev', ind: 'it', want: 'w5' } },
+    s: { sex: 'mm', school: 'seoul', major: 'cs', gpa: 'g4', toeic: 't3', speak: 's2', lang2: 'l0', cert: ['data', 'ipe'], act: ['soc'], contest: 'c2', work: ['ilong'], proj: 'p3', abroad: 'a2', digital: 'd3', fam: 'high', home: 'dorm', love: 'none', job: 'dev', ind: 'it', want: 'w5' } },
 ];
 JH.specField = function (k) { for (const p of JH.SPEC_PAGES) for (const f of p.fields) if (f.k === k) return f; return null; };
 JH.specDefault = function () { return JSON.parse(JSON.stringify(JH.PRESETS[0].s)); };
