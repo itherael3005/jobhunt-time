@@ -1,5 +1,5 @@
 // 엔진: 화면과 무관한 규칙. node(봇)와 브라우저 양쪽에서 같은 코드로 돈다.
-// 판 번호 2: 정규학기 2턴(전반·후반) + 방학 1턴, 고정 인물 5명, 연애·결혼
+// 판 번호 3(취뽀하겠어): 3학년 2학기에 '내 스펙'을 넣고 시작. 정규학기 2턴(전반·후반) + 방학 1턴, 졸업 뒤 2턴
 (function () {
 'use strict';
 const JH = globalThis.JH = globalThis.JH || {};
@@ -7,9 +7,9 @@ const G = JH.G = {};
 const CAP = 100;
 const FAM = { high: { allow: 150, par: 1, cash: 120, n: '여유 있는 집' }, mid: { allow: 95, par: 0.5, cash: 70, n: '보통 집' }, low: { allow: 40, par: 0, cash: 20, n: '빠듯한 집' } };
 const HOME = { home: { live: 35, n: '본가 통학' }, dorm: { live: 60, n: '기숙사' }, solo: { live: 105, n: '자취방' } };
-const MAJOR = { biz: '경영·경제', eng: '공학·IT', hum: '인문·사회', art: '디자인·예체능' };
-const SYN = { biz: { soc: 1.12, cert: 1.15, exp: 1.05 }, eng: { code: 1.2, major: 1.1, res: 1.15 }, hum: { lang: 1.15, idea: 1.1, soc: 1.05 }, art: { idea: 1.2, soc: 1.0 } };
-G.FAM = FAM; G.HOME = HOME; G.MAJOR = MAJOR; G.VER = 2;
+const MAJOR = {}; const SYN = {};
+for (const k in JH.MAJORS) { MAJOR[k] = JH.MAJORS[k].n; SYN[k] = JH.MAJORS[k].syn; }
+G.FAM = FAM; G.HOME = HOME; G.MAJOR = MAJOR; G.VER = 3;
 const SK = ['major', 'lang', 'code', 'ai', 'exp', 'soc', 'idea', 'exam', 'res', 'cert'];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // 한 턴 크기에 맞춘 값 (정규학기는 한 학기가 2턴이라 턴당 돈을 줄였다)
@@ -24,31 +24,48 @@ G.rnd = rnd; G.pick = pick; G.shuffle = shuffle;
 const T = (S, v) => (typeof v === 'function' ? v(S) : v);
 
 // ---------- 시작
+// 3학년 2학기 전반부터: 3-2(2턴) · 3학년 겨울방학 · 4-1(2턴, 후반 상반기 공채) · 4학년 여름방학 · 4-2(2턴, 전반 하반기 공채) · 4학년 겨울방학(수시·공공) · 졸업 후 2턴
 function buildSched() {
-  const L = []; let tn = 0;
-  for (let y = 1; y <= 4; y++) for (let h = 0; h < 2; h++) {
-    tn++; const base = y + '학년 ' + (h + 1) + '학기';
-    [1, 2].forEach((half) => {
-      L.push({ k: 't', y, tn, half, base, label: base + ' ' + (half === 1 ? '전반' : '후반'), part: half === 1 ? '개강 ~ 중간고사' : '중간고사 이후 ~ 기말', season: h ? 'fall' : 'spring', slots: 4, hire: tn === 7 && half === 2 ? 1 : tn === 8 && half === 1 ? 2 : 0 });
-    });
-    L.push({ k: 'v', y, tn, half: 0, base, label: y + '학년 ' + (h ? '겨울' : '여름') + '방학', part: '', season: h ? 'winter' : 'summer', slots: 4, hire: y === 4 && h === 1 ? 3 : 0 });
-  }
+  const L = [];
+  const T = (y, tn, h, half, hire) => ({ k: 't', y, tn, half, base: y + '학년 ' + (h + 1) + '학기', label: y + '학년 ' + (h + 1) + '학기 ' + (half === 1 ? '전반' : '후반'), part: half === 1 ? '개강 ~ 중간고사' : '중간고사 이후 ~ 기말', season: h ? 'fall' : 'spring', slots: 4, hire });
+  const V = (y, tn, h, hire) => ({ k: 'v', y, tn, half: 0, base: y + '학년 ' + (h + 1) + '학기', label: y + '학년 ' + (h ? '겨울' : '여름') + '방학', part: '', season: h ? 'winter' : 'summer', slots: 4, hire });
+  L.push(T(3, 6, 1, 1, 0), T(3, 6, 1, 2, 0), V(3, 6, 1, 0), T(4, 7, 0, 1, 0), T(4, 7, 0, 2, 1), V(4, 7, 0, 0), T(4, 8, 1, 1, 2), T(4, 8, 1, 2, 0), V(4, 8, 1, 3));
   L.push({ k: 'post', y: 5, tn: 9, half: 0, base: '졸업 후', label: '졸업 후 상반기', part: '', season: 'spring', slots: 4, hire: 4 });
   L.push({ k: 'post', y: 5, tn: 10, half: 0, base: '졸업 후', label: '졸업 후 하반기', part: '', season: 'fall', slots: 4, hire: 5, last: true });
   return L;
 }
+G.buildSched = buildSched;
+// '내 스펙'을 시작 능력치·경험·아는 사람으로 바꾼다
+function applySpec(S, sp) {
+  const st = Object.assign({}, JH.SPEC_BASE); const tags = {}; const met = { rival: 4 };
+  const add = (fx) => {
+    if (!fx) return;
+    for (const k in fx.st || {}) st[k] = (st[k] || 0) + fx.st[k];
+    for (const k in fx.tg || {}) tags[k] = (tags[k] || 0) + fx.tg[k];
+    for (const k in fx.met || {}) met[k] = Math.max(met[k] || 0, fx.met[k]);
+  };
+  for (const pg of JH.SPEC_PAGES) for (const f of pg.fields) {
+    const vals = f.multi ? (sp[f.k] || []) : [sp[f.k]];
+    vals.forEach((v) => { const x = JH.specOpt(f.k, v); if (x) add(x[3]); });
+  }
+  add(JH.MAJORS[sp.major] || JH.MAJORS.biz);
+  if (sp.gpa === 'g4' || sp.gpa === 'g5' || tags.society) met.prof = 3;
+  for (const k of SK) st[k] = clamp(st[k] || 0, 0, CAP);
+  S.st = st; S.tags = tags;
+  for (const k in met) { S.met[k] = 1; S.rel[k] = met[k]; }
+  S.gpaPrior = JH.specGpa(sp); S.gpa = S.gpaPrior; S.gpas = [];
+}
+G.applySpec = applySpec;
+function calcGpa(S) { const n = S.gpas.length; S.gpa = (S.gpaPrior * 5 + S.gpas.reduce((a, b) => a + b, 0)) / (5 + n); }
 G.newGame = function (o) {
   o = o || {};
-  const S = { v: G.VER, rs: (o.seed == null ? Math.floor(Math.random() * 2 ** 31) : o.seed) | 0, name: o.name || '나', gender: o.gender || 'f', major: o.major || 'biz', fam: o.fam || 'mid', home: o.home || 'dorm' };
-  const base = { major: 12, lang: 6, code: 3, ai: 3, exp: 2, soc: 6, idea: 5, exam: 6, res: 1, cert: 0 };
-  if (S.major === 'biz') { base.soc += 4; base.exp += 2; }
-  if (S.major === 'eng') { base.code += 9; base.ai += 3; base.res += 3; }
-  if (S.major === 'hum') { base.lang += 8; base.idea += 3; }
-  if (S.major === 'art') { base.idea += 10; base.soc += 2; }
-  S.st = base; S.gpa = 3.0; S.gpas = []; S.pstudy = 0;
+  const sp = o.spec ? JSON.parse(JSON.stringify(o.spec)) : JH.specDefault();
+  const S = { v: G.VER, rs: (o.seed == null ? Math.floor(Math.random() * 2 ** 31) : o.seed) | 0, name: '나', spec: sp, gender: sp.sex === 'f' ? 'f' : 'm', major: JH.MAJORS[sp.major] ? sp.major : 'biz', fam: sp.fam || 'mid', home: sp.home || 'dorm', job: JH.JOBS[sp.job] ? sp.job : 'none', ind: JH.INDS[sp.ind] ? sp.ind : 'any', want: JH.wantV(sp.want) };
+  S.pstudy = 0;
   S.hp = 82; S.mp = 72; S.cash = FAM[S.fam].cash; S.debt = 0;
-  S.tags = {}; S.flags = {}; S.seen = {}; S.delayed = []; S.used = {}; S.hist = [];
+  S.flags = {}; S.seen = {}; S.delayed = []; S.used = {}; S.hist = [];
   S.rel = { rival: 0, senior: 0, prof: 0, boss: 0, love: 0 }; S.met = {}; S.love = { st: 'none', name: null, via: null, neglect: 0, exes: 0 };
+  applySpec(S, sp);
   S.sched = buildSched(); S.i = 0; S.pc = 0; S.leaves = 0; S.forced = 0;
   S.hire = { fails: 0, eco: 0, rounds: 0, gap: 0 }; S.hr = null;
   S.queue = []; S.cur = null; S.ending = null; S.touched = {}; S.news = null;
@@ -60,7 +77,7 @@ function P(S) { return S.sched[S.i]; }
 function begin(S) {
   S.P = P(S); S.touched = {}; S.plan = null; S.news = null;
   if (!(S.P.k === 't' && S.P.half === 2)) S.pstudy = 0;   // 학기 후반은 전반에서 이어서 센다
-  if (S.P.hire) { const h = pick(S, JH.HEADLINES); S.news = h.t; S.hire.eco = h.e; }
+  if (S.P.hire) { const h = pick(S, JH.HEADLINES); S.news = h.t; S.hire.eco = h.e; S.hire.ecoInd = h.ind || null; }
   else if (rnd(S) < 0.4) { S.news = pick(S, JH.HEADLINES).t; }
 }
 G.begin = begin;
@@ -98,6 +115,8 @@ function applyFx(S, fx) {
   if (fx.tg) for (const k in fx.tg) tag(S, k, fx.tg[k]);
   if (fx.fl) for (const k in fx.fl) { if (k === 'forced') S.forced = Math.max(S.forced, fx.fl[k] * 2); else if (k === 'solo') S.home = 'solo'; else if (k === 'homeback') S.home = 'home'; else S.flags[k] = fx.fl[k]; }
   if (fx.meet) S.met[fx.meet] = 1;
+  if (fx.job && JH.JOBS[fx.job]) { S.job = fx.job; if (S.spec) S.spec.job = fx.job; }
+  if (fx.want && S.spec) { let i = JH.WANTS.findIndex((w) => w.k === S.spec.want); i = clamp(i + fx.want, 0, JH.WANTS.length - 1); S.spec.want = JH.WANTS[i].k; S.want = JH.WANTS[i].v; }
   if (fx.love) loveSet(S, fx.love);
   if (fx.rel) for (const k in fx.rel) { if (S.met[k] || (k === 'love' && G.isLove(S))) S.rel[k] = clamp((S.rel[k] || 0) + fx.rel[k], 0, 30); }
   vit(S);
@@ -114,14 +133,14 @@ G.avail = function (S, a, plan, slotIdx) {
   const spend = plan.reduce((n, id) => n + (id ? Math.max(0, -JH.ACT[id].d[2]) : 0), 0);
   if (a.d[2] < 0 && S.cash < spend + -a.d[2]) return '돈이 모자람';
   if (a.id === 'intern_conv' && (S.tags.intern_conv || 0) >= 2) return '두 번까지';
-  if (a.id === 'date' && plan.indexOf('date') >= 0) return '한 턴에 한 번';
+  if ((a.id === 'date' || a.id === 'rolling') && plan.indexOf(a.id) >= 0) return '한 턴에 한 번';
   return null;
 };
 G.forcedSlots = (S) => Math.min(S.forced || 0, S.P.slots);
 G.slotsFilled = (S, plan) => plan.reduce((n, id) => n + (id ? JH.ACT[id].s : 0), 0);
 
 // ---------- 휴학 (한 학기 = 전반·후반 2턴을 통째로 쉬고, 그 학기는 뒤로 밀린다)
-G.canLeave = (S) => S.P.k === 't' && S.P.half === 1 && S.P.tn <= 6 && S.leaves < 2 && !S.P.hire;
+G.canLeave = (S) => S.P.k === 't' && S.P.half === 1 && S.P.tn <= 7 && S.leaves < 1 && !S.P.hire;
 G.leave = function (S) {
   const p = S.P;
   const mk = (half) => ({ k: 'leave', y: p.y, tn: p.tn, half, base: p.base, label: p.base + ' 휴학 ' + (half === 1 ? '전반' : '후반'), part: half === 1 ? '쉬는 학기 앞부분' : '쉬는 학기 뒷부분', season: p.season, slots: 5, hire: 0 });
@@ -153,6 +172,7 @@ G.commit = function (S, plan) {
     const syn = SYN[S.major] || {};
     for (const k in a.g) { if (k === 'study') { S.pstudy += a.g[k] * cm; continue; } addStat(S, k, a.g[k], cm * (syn[k] || 1)); }
     for (const k in a.tg) tag(S, k, a.tg[k]);
+    if (a.gpa && !s.forced) { S.gpaPrior = Math.min(4.3, S.gpaPrior + a.gpa * cm); calcGpa(S); }
     // 같이 오르는 친밀도 (만난 사람만)
     const rl = []; const ra = JH.REL_ACT[a.id];
     if (ra && !s.forced) for (const k in ra) { if (S.met[k] && (k !== 'love' || G.isLove(S))) { const lb = JH.relLv(S, k); S.rel[k] = clamp(S.rel[k] + ra[k] * rf, 0, 30); rl.push({ k, up: JH.relLv(S, k) > lb }); } }
@@ -165,6 +185,7 @@ G.commit = function (S, plan) {
   }
   q.push({ task: 'aMini' }, { task: 'events' }, { task: 'vitals' });
   if (p.hire) q.push({ task: 'hire' });
+  else if (S.plan.indexOf('rolling') >= 0) q.push({ task: 'hire', roll: true });
   q.push({ task: 'settle' }, { task: 'next' });
   S.queue = q; S.cur = null;
 };
@@ -191,7 +212,7 @@ TASK.aMini = function (S) {
   const cand = []; (S.plan || []).forEach((id, i) => { const a = JH.ACT[id]; if (a && a.mini && S.plan.indexOf(id) === i) cand.push(a); });
   if (!cand.length) return;
   const a = pick(S, cand);
-  const ctx = { level: a.id === 'civil' || a.id === 'ncs' ? 2 : 1, practice: true, apps: [{ id: 'practice', co: '연습 공고', need: shuffle(S, JH.COMP).slice(0, 2) }] };
+  const ctx = { level: ['civil', 'ncs', 'bank_exam', 'apt'].indexOf(a.id) >= 0 ? 2 : 1, practice: true, apps: [{ id: 'practice', co: '연습 공고', need: shuffle(S, JH.COMP).slice(0, 2) }] };
   pushFront(S, [{ t: 'mini', kind: a.mini, cb: 'aMini', act: a.id, title: a.n + ' - ' + MINI_TITLE[a.mini], data: G.mini(S, a.mini, ctx) }]);
 };
 const MINI_TITLE = { essay: '자소서 쓰기', interview: '면접 질문 답하기', aptitude: '인적성 모의고사', coding: '코딩 테스트', timing: '타이밍 맞추기', memory: 'AI 역량검사' };
@@ -228,8 +249,11 @@ function mkEvent(S, e) {
 TASK.events = function (S) {
   const p = S.P; const steps = [];
   S.delayed = S.delayed.filter((d) => { if (d.at <= S.pc) { const e = JH.EV[d.id]; if (e) steps.push(mkEvent(S, e)); return false; } return true; });
-  let n = rnd(S) < (p.k === 't' ? 0.6 : p.k === 'leave' ? 0.55 : 0.72) ? 1 : 0; if (rnd(S) < 0.2 && (p.y >= 3 || p.hire)) n++;
+  let n = rnd(S) < (p.k === 't' ? 0.66 : p.k === 'leave' ? 0.55 : 0.75) ? 1 : 0; if (rnd(S) < 0.25) n++;
   let pool = eventPool(S);
+  // 꼭 나와야 하는 사건(졸업 유예 신청 기간 등)
+  pool.filter((e) => e.force).forEach((e) => { steps.push(mkEvent(S, e)); });
+  pool = pool.filter((e) => !e.force);
   while (n > 0 && pool.length) {
     let tot = 0; pool.forEach((e) => { tot += e.w * (e.ppl ? 1.8 : 1); }); let r = rnd(S) * tot, ch = pool[0];
     for (const e of pool) { r -= e.w * (e.ppl ? 1.8 : 1); if (r <= 0) { ch = e; break; } }
@@ -263,6 +287,7 @@ function termGpa(S) {
   const sp = S.pstudy / 2 + 2;
   let g = 2.2 + 0.13 * sp + 0.005 * S.st.major + (rnd(S) - 0.5) * 0.45;
   if (S.mp < 30) g -= 0.25; if (S.hp < 30) g -= 0.15;
+  g = 0.45 * S.gpaPrior + 0.55 * g;   // 지금까지의 학점 습관이 이어진다
   if (g > 4.0) g = 4.0 + (g - 4.0) * 0.5;
   return clamp(g, 0.3, 4.5);
 }
@@ -283,11 +308,11 @@ TASK.settle = function (S) {
   const p = S.P; const before = snap(S); const lines = []; let tuition = null, tg = null;
   const fam = FAM[S.fam];
   if (p.k === 't' && p.half === 2) {
-    tg = termGpa(S); S.gpas.push(tg); S.gpa = S.gpas.reduce((a, b) => a + b, 0) / S.gpas.length;
+    tg = termGpa(S); S.gpas.push(tg); calcGpa(S);
     const sch = tg >= 3.8 ? 0.7 : tg >= 3.3 ? 0.35 : 0; const bill = 300 * (1 - sch); const par = bill * fam.par; const me = bill - par;
     S.debt += me; tuition = { bill: Math.round(bill), sch, parents: Math.round(par), loan: Math.round(me) };
   } else if (p.k === 't') {
-    const g = clamp(2.2 + 0.13 * (S.pstudy + 2) + 0.005 * S.st.major, 0.3, 4.2);
+    const g = clamp(0.45 * S.gpaPrior + 0.55 * (2.2 + 0.13 * (S.pstudy + 2) + 0.005 * S.st.major), 0.3, 4.2);
     lines.push('중간고사를 치렀다. 지금 느낌으로는 학점 ' + g.toFixed(1) + ' 안팎. 후반 공부에 따라 달라진다.');
   }
   const allow = p.k === 't' ? fam.allow * TF.allowT : p.k === 'v' ? fam.allow * 0.5 : p.k === 'leave' ? fam.allow * TF.allowL : fam.allow * 0.3;
@@ -296,14 +321,15 @@ TASK.settle = function (S) {
   S.hp += p.k === 't' ? TF.hpT : p.k === 'leave' ? 12 : 15; S.mp += p.k === 'leave' ? 6 : TF.mpT;
   if (S.home === 'home' && p.k === 't') { S.hp -= 2; S.mp -= 1; }
   if (S.debt > 1500 && (p.k !== 't' || p.half === 2)) S.mp -= S.debt > 2500 ? 4 : 2;
-  if (p.k === 'post') { S.hire.gap++; S.mp -= 1 + S.hire.gap; }
+  if (p.k === 'post' && !S.flags.defer) { S.hire.gap++; S.mp -= 1 + S.hire.gap; }
+  else if (p.k === 'post') { S.mp -= 1; }
   loveTick(S, lines);
   if (S.cash < 0) { S.debt += -S.cash; S.cash = 0; S.mp -= 3; lines.push('카드값이 밀려 빚이 늘었다.'); }
   else if (S.cash > 250 && S.debt > 0) { const r = Math.min(S.debt, S.cash - 150); S.cash -= r; S.debt -= r; lines.push('여윳돈으로 빚을 ' + Math.round(r) + '만원 갚았다.'); }
   // 인턴 평가
   if (S.plan && S.plan.indexOf('intern_conv') >= 0) {
     const sc = S.flags.int_score == null ? 0.5 : S.flags.int_score;
-    if (rnd(S) < 0.3 + S.st.exp / 160 + sc * 0.25 - (S.hp < 30 ? 0.15 : 0) + (S.tags.intern_conv > 1 ? 0.05 : 0)) { if (!S.flags.conv_ok) { S.flags.conv_ok = 1; S.flags.conv_co = pick(S, JH.COMPANY.big.concat(JH.COMPANY.mid)); lines.push('인턴 평가가 좋았다. 정규직 전환 이야기가 오갔다.'); } }
+    if (rnd(S) < 0.25 + S.st.exp / 160 + sc * 0.25 - (S.hp < 30 ? 0.15 : 0) + (S.tags.intern_conv > 1 ? 0.05 : 0)) { if (!S.flags.conv_ok) { S.flags.conv_ok = 1; S.flags.conv_co = pick(S, JH.COMPANY.big.concat(JH.COMPANY.mid)); S.flags.conv_sal = JH.COMPANY.big.indexOf(S.flags.conv_co) >= 0 ? 4800 : 3700; lines.push('인턴 평가가 좋았다. 정규직 전환 이야기가 오갔다.'); } }
     S.flags.int_score = null;
   }
   // 능력치 감쇠
@@ -322,6 +348,8 @@ TASK.settle = function (S) {
 TASK.next = function (S) {
   S.pc++; S.i++;
   if (S.i >= S.sched.length) { endFail(S); return; }
+  const np = S.sched[S.i];
+  if (np.k === 'post' && S.flags.defer && np.label.indexOf('유예') < 0) { np.label = '졸업 유예 중 · ' + (np.tn === 9 ? '상반기' : '하반기'); np.base = '졸업 유예'; }
   begin(S); S.cur = null;
 };
 
@@ -335,36 +363,79 @@ function retBonus(S, id) { let t = 0; G.returns(S).forEach((r) => { t += (r.bonu
 function retInt(S) { let t = 0; G.returns(S).forEach((r) => { t += r.int || 0; }); return t; }
 
 // ---------- 채용
-G.fit = function (S, id) {
-  const T0 = JH.TRACKS[id]; const v = Object.assign({}, S.st, { g: S.gpa / 4.5 * 100, ca: Math.max(S.st.code, S.st.ai * 0.9) });
-  let f = 0; for (const k in T0.w) f += T0.w[k] * (v[k] || 0);
-  f += T0.bonus(S) + (S.hire.eco || 0) + (S.P.hire ? retBonus(S, id) : 0);
-  if (S.P.k === 'post') f -= Math.min(6, S.hire.gap * 2) * (S.tags.gap_story ? 0.4 : 1);
-  if (S.mp < 25) f -= 3;
-  return f;
+// 관심 직무에 맞는 경험이 얼마나 쌓였나 (0~12)
+G.jobFit = function (S) {
+  const J = JH.JOBS[S.job]; if (!J || S.job === 'none') return 0;
+  let t = 0; J.tg.forEach((k) => { t += Math.min(2, S.tags[k] || 0) * 1.6; });
+  let s = 0; J.st.forEach((k) => { s += S.st[k] || 0; }); s /= Math.max(1, J.st.length);
+  t += s / 12 + Math.min(2, S.tags.job_explore || 0) * 0.8;
+  return Math.min(12, t);
 };
-G.tier = function (S, id) { const d = G.fit(S, id) - JH.TRACKS[id].thr; return d >= 6 ? '안정' : d >= -4 ? '적정' : d >= -14 ? '도전' : '무모'; };
-G.hireOptions = function (S) {
-  return JH.TRACK_ORDER.map((id) => { const T0 = JH.TRACKS[id]; const lock = T0.lock ? T0.lock(S) : null; return { id, n: T0.n, i: T0.i, lock, tier: lock ? null : G.tier(S, id), cost: T0.cost }; });
+// 희망 초봉이 높을수록 같은 범주 안에서도 더 센 회사를 노리게 된다(기준이 오른다)
+G.thrEff = function (S, id) {
+  const T0 = JH.TRACKS[id]; let t = T0.thr;
+  if (T0.sal) { const lo = T0.sal[0], hi = T0.sal[1]; t += (T0.spread == null ? 8 : T0.spread) * clamp((S.want - lo) / (hi - lo), 0, 1) - (S.want < lo ? 2 : 0); }
+  if (S.hr && S.hr.roll || (S.cur && S.cur.roll)) t += 3;   // 수시는 경력자(중고신입)와도 겨룬다
+  return t + (JH.THR_ADJ || 0);
 };
-TASK.hire = function (S) {
+G.salFor = function (S, id) { const T0 = JH.TRACKS[id]; if (!T0 || !T0.sal) return null; return Math.round(clamp(S.want, T0.sal[0], T0.sal[1]) / 10) * 10; };
+G.fitParts = function (S, id) {
+  const T0 = JH.TRACKS[id]; const sch = JH.SCHOOL[S.spec && S.spec.school] || JH.SCHOOL.metro;
+  const v = Object.assign({}, S.st, { g: S.gpa / 4.5 * 100, ca: Math.max(S.st.code, S.st.ai * 0.9), sch: sch.v });
+  let base = 0; for (const k in T0.w) base += T0.w[k] * (v[k] || 0);
+  const jf = G.jobFit(S); const jobOk = T0.jobs.indexOf(S.job) >= 0;
+  const job = S.job === 'none' ? -1 : jobOk ? jf * 0.8 : -2;
+  const indOk = T0.ind.indexOf(S.ind) >= 0;
+  const ind = indOk ? 1.5 + Math.min(3, S.tags.ind_study || 0) * 0.8 : Math.min(2, S.tags.ind_study || 0) * 0.3;
+  let extra = 0;
+  if (sch.local && (id === 'pub' || id === 'pubinst')) extra += 4;      // 비수도권 공공기관 지역인재 35% 의무채용
+  if (sch.college && (id === 'mfg' || id === 'hosp' || id === 'small')) extra += 3;
+  const eco = S.hire.ecoInd ? (T0.ind.indexOf(S.hire.ecoInd) >= 0 ? S.hire.eco || 0 : 0) : (S.hire.eco || 0);
+  let pen = 0;
+  if (S.P.k === 'post') pen += Math.min(6, S.hire.gap * 2) * (S.tags.gap_story ? 0.4 : 1);
+  if (S.mp < 25) pen += 3;
+  return { base, bonus: T0.bonus(S), job, jobOk, ind, indOk, extra, eco, ret: (S.P.hire ? retBonus(S, id) : 0), pen };
+};
+G.fit = function (S, id) { const p = G.fitParts(S, id); return p.base + p.bonus + p.job + p.ind + p.extra + p.eco + p.ret - p.pen; };
+G.tier = function (S, id) { const d = G.fit(S, id) - G.thrEff(S, id); return d >= 6 ? '안정' : d >= -4 ? '적정' : d >= -14 ? '도전' : '무모'; };
+// 이번 시즌에 공고가 열린 범주. 공무원 필기는 1년에 한 번, 대기업 공채는 겨울에 없음, 나머지는 시즌마다 일부가 닫힌다
+G.openNow = function (S, roll) {
+  const round = roll ? 'r' : S.P.hire; const out = {};
+  JH.TRACK_ORDER.forEach((id) => {
+    const T0 = JH.TRACKS[id];
+    if (roll && !T0.roll) { out[id] = '수시 공고 없음'; return; }
+    if (!roll && T0.season && T0.season.indexOf(round) < 0) { out[id] = T0.seasonWhy || '이번 시즌 공고 없음'; return; }
+    if (T0.always || T0.grp === 'alt') return;
+    if (rnd(S) < (roll ? 0.35 : 0.2)) out[id] = '이번 시즌 공고 없음';
+  });
+  return out;
+};
+G.hireOptions = function (S, roll, closed) {
+  closed = closed || {};
+  return JH.TRACK_ORDER.filter((id) => !roll || JH.TRACKS[id].roll).map((id) => {
+    const T0 = JH.TRACKS[id]; const lock = closed[id] || (T0.lock ? T0.lock(S) : null); const sal = G.salFor(S, id);
+    return { id, n: T0.n, i: T0.i, grp: T0.grp, lock, tier: lock ? null : G.tier(S, id), cost: T0.cost, sal, band: T0.sal, low: !!(T0.sal && T0.sal[1] < S.want), comp: T0.comp, sees: T0.sees, jobOk: T0.jobs.indexOf(S.job) >= 0, indOk: T0.ind.indexOf(S.ind) >= 0 };
+  });
+};
+TASK.hire = function (S, it) {
+  const roll = !!(it && it.roll);
   S.hire.rounds++;
-  const ret = G.returns(S); let mp = 0; ret.forEach((r) => { mp += r.mp || 0; }); if (mp) { S.mp += mp; vit(S); }
-  pushFront(S, [{ t: 'hire_pick', news: S.news, round: S.P.hire, last: !!S.P.last, opts: G.hireOptions(S), max: 3, conv: S.flags.conv_ok ? S.flags.conv_co : null, returns: ret.map((r) => ({ k: r.k, text: r.text })) }]);
+  const ret = roll ? [] : G.returns(S); let mp = 0; ret.forEach((r) => { mp += r.mp || 0; }); if (mp) { S.mp += mp; vit(S); }
+  pushFront(S, [{ t: 'hire_pick', news: roll ? null : S.news, round: roll ? 'r' : S.P.hire, roll, last: !roll && !!S.P.last, opts: G.hireOptions(S, roll, G.openNow(S, roll)), max: roll ? 2 : 3, conv: !roll && S.flags.conv_ok ? S.flags.conv_co : null, returns: ret.map((r) => ({ k: r.k, text: r.text })) }]);
 };
 G.hirePick = function (S, ids) {
-  ids = ids.slice(0, 3);
-  const c = S.cur; c.picked = ids.slice();
-  const apps = ids.map((id) => ({ id, co: JH.COMPANY[id] ? pick(S, JH.COMPANY[id]) : null, alive: true, log: [], need: JH.TRACK_POOL[id] ? shuffle(S, JH.TRACK_POOL[id]).slice(0, 2) : [] }));
+  const c = S.cur; ids = ids.slice(0, c && c.max ? c.max : 3);
+  c.picked = ids.slice();
+  const coFor = (id) => (id === 'big' && JH.BIG_BY_IND[S.ind] && rnd(S) < 0.7 ? JH.BIG_BY_IND[S.ind] : JH.COMPANY[id] ? pick(S, JH.COMPANY[id]) : null);
+  const apps = ids.map((id) => ({ id, co: coFor(id), sal: G.salFor(S, id), alive: true, log: [], need: JH.TRACK_POOL[id] ? shuffle(S, JH.TRACK_POOL[id]).slice(0, 2) : [] }));
   let spend = 0; apps.forEach((a) => { spend += JH.TRACKS[a.id].cost; });
   S.cash -= spend; S.hp -= apps.length * 2; S.mp -= apps.length; vit(S);
   const stages = []; ['doc', 'exam', 'test', 'task', 'int', 'launch'].forEach((s) => { if (apps.some((a) => JH.TRACKS[a.id].st.indexOf(s) >= 0)) stages.push(s); });
-  S.hr = { apps, stages, si: 0, scores: {}, convUsed: false };
+  S.hr = { apps, stages, si: 0, scores: {}, convUsed: false, roll: !!(c && c.roll) };
   S.queue = [{ task: 'hstage' }, { task: 'hoffers' }].concat(S.queue);
 };
 const STAGE_NAME = { doc: '서류', exam: '필기시험', test: '인적성·필기', task: '직무 과제', int: '면접', launch: '결과' };
 const STAGE_MINI = { doc: 'essay', exam: 'aptitude', task: 'coding', int: 'interview' };
-const APT_LEVEL = { big: 3, foreign: 3, pub: 2, gov: 2, startup: 1, mid: 1 };
 const CUTOFF = { 1: 0.34, 2: 0.4, 3: 0.5 };
 TASK.hstage = function (S) {
   const h = S.hr; if (!h) return;
@@ -372,10 +443,10 @@ TASK.hstage = function (S) {
     const s = h.stages[h.si]; const alive = h.apps.filter((a) => a.alive && JH.TRACKS[a.id].st.indexOf(s) >= 0);
     if (!alive.length) { h.si++; continue; }
     let kind = STAGE_MINI[s];
-    if (s === 'test') kind = alive.some((a) => ['big', 'foreign'].indexOf(a.id) >= 0) && rnd(S) < 0.5 ? 'memory' : 'aptitude';
+    if (s === 'test') kind = alive.some((a) => JH.TRACKS[a.id].aiTest) && rnd(S) < 0.5 ? 'memory' : 'aptitude';
     if (s === 'launch') { resolveStage(S, { stage: 'launch' }, 0.5); return; }
-    const level = Math.max.apply(null, alive.map((a) => APT_LEVEL[a.id] || 1));
-    const focus = alive.every((a) => a.id === 'gov') ? ['logic', 'data', 'seq'] : alive.every((a) => a.id === 'pub') ? ['data', 'logic', 'calc'] : null;
+    const level = Math.max.apply(null, alive.map((a) => JH.TRACKS[a.id].apt || 1));
+    const f0 = JH.TRACKS[alive[0].id].focus; const focus = f0 && alive.every((a) => JH.TRACKS[a.id].focus && JH.TRACKS[a.id].focus.join() === f0.join()) ? f0 : null;
     const intro = { doc: '서류를 쓰는 시간이다. 공고를 읽고 어떤 경험을 어떤 순서로 쓸지 고르자.', exam: '필기시험장. 시계가 크게 걸려 있다.', test: kind === 'memory' ? 'AI 역량검사 화면이 열렸다. 순서를 기억하자.' : '인적성 검사지가 돌았다. 시계가 먼저 보인다.', task: '코딩 테스트 화면이 켜졌다. 제한 시간은 짧다.', int: '면접실 문이 열린다. 화면 속 시계가 돌아간다.' }[s];
     const data = G.mini(S, kind, { apps: alive, level, focus, stage: s }); let intr = intro;
     if (s === 'int' && rnd(S) < 0.4) { data.ai = true; data.time = Math.max(10, data.time - 2); intr = 'AI 면접이다. 카메라 속 면접관은 표정이 없다. 제한 시간 안에 답하자.'; }
@@ -384,7 +455,7 @@ TASK.hstage = function (S) {
     return;
   }
 };
-function passP(fit, thr) { return 1 / (1 + Math.exp(-((fit - thr) / 7 + 0.85))); }
+function passP(fit, thr) { return 1 / (1 + Math.exp(-((fit - thr) / 7 + (JH.PASS_OFF == null ? 0 : JH.PASS_OFF)))); }
 function resolveStage(S, c, score, mode, extra) {
   const h = S.hr; const s = c.stage; const lines = []; let extraNote = null;
   const alive = h.apps.filter((a) => a.alive && JH.TRACKS[a.id].st.indexOf(s) >= 0);
@@ -400,14 +471,15 @@ function resolveStage(S, c, score, mode, extra) {
   const cut = c.level ? CUTOFF[c.level] : 0;
   for (const a of alive) {
     const T0 = JH.TRACKS[a.id]; let fit = G.fit(S, a.id); let ok;
-    if (s === 'doc') { const sc = clamp(((extra && extra.perApp && extra.perApp[a.id] != null) ? extra.perApp[a.id] : score) - flagDrop, 0, 1); fit += (sc - 0.5) * 28 + prep * 1.0; if (a.id === 'pub' && mode === 'raw') fit -= 5; per[a.id] = sc; }
+    const jobOk = T0.jobs.indexOf(S.job) >= 0;
+    if (s === 'doc') { const sc = clamp(((extra && extra.perApp && extra.perApp[a.id] != null) ? extra.perApp[a.id] : score) - flagDrop, 0, 1); fit += (sc - 0.5) * 28 + prep * 1.0 + Math.min(2, S.tags.essay_fb || 0) * 1.2 + (jobOk ? G.jobFit(S) * 0.3 : 0); if ((a.id === 'pub' || a.id === 'pubinst') && mode === 'raw') fit -= 5; per[a.id] = sc; }
     else if (s === 'exam') fit += (score - 0.5) * 32;
     else if (s === 'test') fit += (score - 0.5) * 36;
     else if (s === 'task') fit += (score - 0.5) * 26;
-    else if (s === 'int') { fit += (score - 0.5) * 38 + (S.st.soc - 40) * 0.1 + prep * 1.2 + retInt(S); if (S.P.k === 'post' && S.hire.gap > 0 && !S.tags.gap_story) fit -= 2; }
+    else if (s === 'int') { fit += (score - 0.5) * 38 + (S.st.soc - 40) * 0.1 + prep * 1.2 + retInt(S) + (jobOk ? G.jobFit(S) * 0.3 : 0); if (S.P.k === 'post' && S.hire.gap > 0 && !S.tags.gap_story) fit -= 2; }
     else if (s === 'launch') { const t = a.id === 'found' ? 49 : 40; ok = rnd(S) < passP(fit, t) * (a.id === 'found' ? 0.75 : 0.85); }
     let cutFail = false;
-    if (s !== 'launch') { cutFail = cut && score < cut && (s === 'test' || s === 'exam'); ok = !cutFail && rnd(S) < passP(fit, T0.thr); }
+    if (s !== 'launch') { cutFail = cut && score < cut && (s === 'test' || s === 'exam'); ok = !cutFail && rnd(S) < passP(fit, G.thrEff(S, a.id)); }
     a.alive = ok;
     const nm = (a.co ? a.co + ' ' : '') + '(' + T0.n + ')';
     a.log.push(STAGE_NAME[s] + (ok ? ' 통과' : ' 탈락'));
@@ -421,21 +493,24 @@ function resolveStage(S, c, score, mode, extra) {
 }
 TASK.hoffers = function (S) {
   const h = S.hr; if (!h) return;
-  const offers = []; h.apps.forEach((a) => { if (a.alive) offers.push({ id: a.id, co: a.co, n: JH.TRACKS[a.id].n, i: JH.TRACKS[a.id].i }); });
-  if (S.flags.conv_ok && !S.flags.conv_done) { offers.push({ id: 'intern', co: S.flags.conv_co, n: '인턴 정규직 전환(금턴)', i: '🪪' }); S.flags.conv_done = 1; }
+  const offers = []; h.apps.forEach((a) => { if (a.alive) offers.push({ id: a.id, co: a.co, n: JH.TRACKS[a.id].n, i: JH.TRACKS[a.id].i, sal: a.sal, low: a.sal != null && a.sal < S.want }); });
+  if (!h.roll && S.flags.conv_ok && !S.flags.conv_done) { const sal = S.flags.conv_sal || 4000; offers.push({ id: 'intern', co: S.flags.conv_co, n: '인턴 정규직 전환', i: '🪪', sal, low: sal < S.want }); S.flags.conv_done = 1; }
   S.hr = null;
-  if (offers.length) { pushFront(S, [{ t: 'offer', offers, last: !!S.P.last, res: null }]); }
-  else if (h.apps.length) { pushFront(S, [{ t: 'note', text: '이번 시즌에는 합격 소식이 없었다. 다음 일정으로 마음을 다잡는다.', e: '📭' }]); }
+  if (offers.length) { pushFront(S, [{ t: 'offer', offers, want: S.want, last: !h.roll && !!S.P.last, roll: h.roll, res: null }]); }
+  else if (h.apps.length) { pushFront(S, [{ t: 'note', text: h.roll ? '수시 지원 결과가 왔다. 이번에는 닿지 않았다. 공고는 또 올라온다.' : '이번 시즌에는 합격 소식이 없었다. 다음 일정으로 마음을 다잡는다.', e: '📭' }]); }
 };
 G.offerPick = function (S, idx) {
   const c = S.cur;
   if (idx == null || idx < 0) {
     c.res = { text: '이번 제안은 정중히 거절했다. 다음 기회를 본다.' };
-    if (S.P.last) endFail(S);
+    if (c.last) endFail(S);
     return;
   }
-  const o = c.offers[idx]; c.res = { text: o.i + ' ' + (o.co || o.n) + '에 합류하기로 했다.', accepted: o };
-  S.accepted = o; S.queue = []; S.ending = o.id; S.endCo = o.co;
+  const o = c.offers[idx];
+  let text = o.i + ' ' + (o.co || o.n) + '에 합류하기로 했다.' + (o.sal ? ' 첫 연봉은 약 ' + o.sal.toLocaleString() + '만 원.' : '');
+  if (o.low) { S.mp -= 4; S.flags.lowpay = 1; vit(S); text += ' 희망보다 낮지만 첫 경력으로 삼기로 했다.'; }
+  c.res = { text, accepted: o };
+  S.accepted = o; S.queue = []; S.ending = o.id; S.endCo = o.co; S.endSal = o.sal || null;
 };
 function endFail(S) {
   S.queue = [];
@@ -635,7 +710,7 @@ G.summary = function (S) {
 };
 G.endingView = function (S) {
   const E = JH.ENDINGS[S.ending]; S.topExp = G.topExp(S);
-  const o = { co: S.endCo || '이 회사' };
+  const o = { co: S.endCo || '이 회사', sal: S.endSal };
   const top = SK.map((k) => [k, S.st[k]]).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const grp = JH.END_GROUP[S.ending] || 'solo'; const nmL = JH.relNm(S, 'love'); const sub = (s) => s.replace(/\{love\}/g, nmL);
   const people = [];
@@ -649,7 +724,8 @@ G.endingView = function (S) {
   if (S.love.st === 'engaged' && JH.relLv(S, 'love') >= 3) epi = { marry: true, text: sub(JH.MARRY[S.ending === 'wed' ? 'wed' : grp]) };
   else if (S.love.st === 'dating' && JH.relLv(S, 'love') >= 3) epi = { marry: false, text: sub(JH.DATING_END) };
   else if (S.love.st === 'ex' && (S.love.exes || 0) > 0 && S.flags.ever_dated) epi = { marry: false, text: sub(JH.END_EX) };
-  return { id: S.ending, n: E.n, e: E.e, body: E.body(S, o), hint: E.hint, summary: G.summary(S), top, gpa: S.gpa, cash: Math.round(S.cash), debt: Math.round(S.debt), hist: S.used, people: people.slice(0, 3), epi };
+  return { id: S.ending, n: E.n, e: E.e, body: E.body(S, o), hint: E.hint, summary: G.summary(S), top, gpa: S.gpa, cash: Math.round(S.cash), debt: Math.round(S.debt), hist: S.used, people: people.slice(0, 3), epi,
+    sal: S.endSal || null, want: S.spec ? JH.wantN(S.spec.want) : '', job: JH.JOBS[S.job] ? JH.JOBS[S.job].n : '', ind: JH.INDS[S.ind] || '', spec: S.spec ? JH.specLine(S.spec) : '', lowpay: !!S.flags.lowpay };
 };
 G.load = function (S) {
   S.P = S.sched[S.i]; S.cur = { t: 'plan' }; S.queue = [];
@@ -657,6 +733,9 @@ G.load = function (S) {
   S.love = Object.assign({ st: 'none', name: null, via: null, neglect: 0, exes: 0 }, S.love || {});
   S.flags = S.flags || {}; S.tags = S.tags || {}; S.seen = S.seen || {}; S.delayed = S.delayed || []; S.used = S.used || {}; S.hist = S.hist || [];
   S.hire = Object.assign({ fails: 0, eco: 0, rounds: 0, gap: 0 }, S.hire || {});
+  if (!S.spec) S.spec = JH.specDefault();
+  if (S.gpaPrior == null) S.gpaPrior = S.gpa || 3.0;
+  if (!S.job) S.job = 'none'; if (!S.ind) S.ind = 'any'; if (!S.want) S.want = JH.wantV(S.spec.want);
   return S;
 };
 G.maxStat = (S) => Math.max.apply(null, SK.map((k) => S.st[k]));

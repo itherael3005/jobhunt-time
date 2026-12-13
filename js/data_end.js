@@ -5,63 +5,134 @@ const JH = globalThis.JH = globalThis.JH || {};
 const tg = (S, k) => S.tags[k] || 0;
 const mx = (a, b) => Math.min(a, b);
 
-// 지원 갈래. w=가중치, thr=기준, st=단계, bonus(S)=경험 태그 가산, lock(S)=잠금 이유
+// 지원 갈래(회사 범주). w=가중치(sch=학교 유형), thr=기준, st=전형 단계, bonus(S)=경험 태그 가산, lock(S)=잠금 이유
+// sal=[최저,최고] 신입 연봉(만원), grp=화면 묶음, jobs=맞는 관심 직무, ind=맞는 관심 산업, roll=수시 채용 있음, blind=학교를 안 봄(블라인드)
+// apt=인적성 난이도(1~3), focus=필기 위주 유형, aiTest=AI 역량검사를 쓰기도 함, task=직무 과제 종류
+const ALLJOB = ['mgmt', 'sales', 'plan', 'dev', 'data', 'rnd', 'eng', 'design', 'fin'];
 JH.TRACKS = {
-  big: { n: '대기업 공채', i: '🏢', st: ['doc', 'test', 'int'], thr: 64, cost: 3,
-    w: { exp: .26, major: .12, g: .14, lang: .11, soc: .12, cert: .05, ca: .08, idea: .06 },
-    bonus: (S) => mx(2, tg(S, 'intern_conv')) * 5 + mx(2, tg(S, 'contest_win')) * 2.5 + mx(2, tg(S, 'contest')) * 1.5 + mx(1, tg(S, 'club_lead')) * 2 + mx(1, tg(S, 'council')) * 2 + mx(1, tg(S, 'abroad')) * 2 + mx(2, tg(S, 'portfolio')) },
-  mid: { n: '중견·중소기업', i: '🏭', st: ['doc', 'int'], thr: 42, cost: 2,
-    w: { exp: .30, major: .14, g: .12, lang: .08, soc: .14, cert: .06, ca: .08, idea: .06 },
+  big: { n: '대기업 공채', i: '🏢', grp: 'corp', season: [1, 2, 4, 5], seasonWhy: '겨울엔 공채가 거의 없음', st: ['doc', 'test', 'int'], thr: 69, cost: 3, sal: [4600, 5600], comp: '아주 셈', sees: '직무 경험·인적성·면접', apt: 3, aiTest: 1, roll: 1,
+    jobs: ALLJOB, ind: ['elec', 'auto', 'chem', 'retail'],
+    w: { exp: .24, major: .11, g: .12, lang: .10, soc: .12, cert: .05, ca: .08, idea: .06, sch: .07 },
+    bonus: (S) => mx(2, tg(S, 'intern_conv')) * 5 + mx(2, tg(S, 'intern')) * 2 + mx(2, tg(S, 'contest_win')) * 2.5 + mx(2, tg(S, 'contest')) * 1.5 + mx(1, tg(S, 'club_lead')) * 2 + mx(1, tg(S, 'abroad')) * 2 + mx(2, tg(S, 'portfolio')) },
+  mid: { n: '중견기업', i: '🏭', grp: 'corp', st: ['doc', 'int'], thr: 47, cost: 2, sal: [3300, 4100], comp: '보통', sees: '직무 경험·전공·성실함', roll: 1,
+    jobs: ['mgmt', 'sales', 'plan', 'eng', 'rnd', 'dev', 'data', 'design'], ind: ['elec', 'auto', 'chem', 'retail', 'bio'],
+    w: { exp: .30, major: .14, g: .10, lang: .06, soc: .14, cert: .07, ca: .08, idea: .06, sch: .03 },
     bonus: (S) => mx(2, tg(S, 'intern')) * 3 + mx(2, tg(S, 'parttime')) * 1.2 + mx(1, tg(S, 'office')) * 2 },
-  startup: { n: '스타트업', i: '🧃', st: ['doc', 'task', 'int'], thr: 42, cost: 2,
-    w: { exp: .22, major: .10, g: .04, lang: .05, soc: .10, cert: .04, ca: .22, idea: .18 },
+  small: { n: '중소기업', i: '🏪', grp: 'corp', always: 1, st: ['doc', 'int'], thr: 36, cost: 1, sal: [2800, 3400], comp: '낮음', sees: '바로 일할 수 있는지·태도', roll: 1,
+    jobs: ALLJOB.concat(['care']), ind: ['elec', 'auto', 'chem', 'it', 'game', 'retail', 'bio', 'fin'],
+    w: { exp: .30, major: .12, g: .08, lang: .04, soc: .20, cert: .08, ca: .08, idea: .08, sch: .02 },
+    bonus: (S) => mx(2, tg(S, 'parttime')) * 1.5 + mx(2, tg(S, 'intern')) * 2 + mx(1, tg(S, 'office')) * 2 + mx(1, tg(S, 'boss_ref')) * 2 },
+  startup: { n: '스타트업', i: '🧃', grp: 'corp', st: ['doc', 'task', 'int'], thr: 44, cost: 1, sal: [3000, 4300], comp: '보통', sees: '만든 것·실행력·컬처핏', task: 'coding', roll: 1,
+    jobs: ['plan', 'dev', 'data', 'design', 'sales'], ind: ['it', 'game', 'retail', 'bio'],
+    w: { exp: .22, major: .08, g: .03, lang: .05, soc: .10, cert: .03, ca: .25, idea: .20 },
     bonus: (S) => mx(2, tg(S, 'intern_startup')) * 5 + mx(2, tg(S, 'startup')) * 2 + mx(2, tg(S, 'project')) * 2 + mx(1, tg(S, 'portfolio')) * 2 + mx(1, tg(S, 'bootcamp')) * 2 },
-  pub: { n: '공기업', i: '🏛️', st: ['doc', 'test', 'int'], thr: 50, cost: 3,
-    w: { exam: .38, g: .12, major: .10, cert: .12, lang: .08, soc: .08, exp: .12 },
-    bonus: (S) => mx(2, tg(S, 'ncs')) * 3 + mx(1, tg(S, 'volunteer')) * 2 + mx(1, tg(S, 'intern')) * 2 },
-  gov: { n: '공무원 시험', i: '📚', st: ['exam', 'int'], thr: 52, cost: 1,
-    w: { exam: .85, major: .1, g: .05 }, bonus: (S) => mx(8, tg(S, 'exam_prep')) * 1.6 },
-  foreign: { n: '외국계 기업', i: '🌐', st: ['doc', 'int'], thr: 56, cost: 3,
-    w: { exp: .24, lang: .30, major: .10, g: .10, soc: .12, ca: .08, idea: .06 },
+  foreign: { n: '외국계 기업', i: '🌐', grp: 'corp', st: ['doc', 'int'], thr: 61, cost: 2, sal: [3800, 5200], comp: '셈', sees: '영어 면접·직무 경험', roll: 1,
+    jobs: ['sales', 'mgmt', 'plan', 'data', 'fin', 'dev'], ind: ['it', 'fin', 'bio', 'retail', 'chem'],
+    w: { exp: .24, lang: .30, major: .08, g: .08, soc: .14, ca: .08, idea: .04, sch: .04 },
     bonus: (S) => mx(1, tg(S, 'abroad')) * 3 + mx(1, tg(S, 'foreign_net')) * 3 + mx(2, tg(S, 'intern')) * 2,
     lock: (S) => (S.st.lang >= 28 ? null : '어학 28 이상') },
-  global: { n: '해외 취업', i: '🛫', st: ['doc', 'int'], thr: 54, cost: 4,
+  pub: { n: '공기업', i: '🏛️', grp: 'pub', st: ['doc', 'test', 'int'], thr: 55, cost: 2, sal: [3800, 4600], comp: '아주 셈', sees: 'NCS 필기·자격증 가점(학교는 안 봄)', apt: 2, focus: ['data', 'logic', 'calc'], blind: 1,
+    jobs: ['public', 'mgmt', 'eng', 'fin', 'data'], ind: ['public', 'chem'],
+    w: { exam: .38, g: .10, major: .12, cert: .14, lang: .06, soc: .08, exp: .12 },
+    bonus: (S) => mx(3, tg(S, 'ncs')) * 2.5 + mx(1, tg(S, 'volunteer')) * 1.5 + mx(1, tg(S, 'intern')) * 1.5 + mx(1, tg(S, 'pub_intern')) * 2 },
+  pubinst: { n: '공공기관(준정부·기타)', i: '🏢', grp: 'pub', st: ['doc', 'test', 'int'], thr: 48, cost: 1, sal: [3300, 4100], comp: '셈', sees: 'NCS·직무 이해(학교는 안 봄)', apt: 2, focus: ['data', 'logic', 'calc'], blind: 1,
+    jobs: ['public', 'mgmt', 'care', 'data'], ind: ['public', 'bio'],
+    w: { exam: .32, g: .08, major: .10, cert: .14, lang: .04, soc: .12, exp: .16 },
+    bonus: (S) => mx(3, tg(S, 'ncs')) * 2 + mx(1, tg(S, 'volunteer')) * 2 + mx(1, tg(S, 'pub_intern')) * 3 + mx(1, tg(S, 'intern')) * 1 },
+  gov: { n: '공무원 시험', i: '📚', grp: 'pub', season: [1, 4], seasonWhy: '필기는 1년에 한 번(상반기)', st: ['exam', 'int'], thr: 55, cost: 1, sal: [3000, 3500], comp: '셈(직렬마다 다름)', sees: '필기 점수가 거의 전부', apt: 2, focus: ['logic', 'data', 'seq'], blind: 1, spread: 2,
+    jobs: ['public'], ind: ['public'],
+    w: { exam: .85, major: .10, g: .05 }, bonus: (S) => mx(8, tg(S, 'exam_prep')) * 1.6 },
+  fin: { n: '금융권(은행·증권·보험)', i: '🏦', grp: 'corp', st: ['doc', 'exam', 'int'], thr: 63, cost: 2, sal: [4500, 5500], comp: '아주 셈', sees: '필기(경제·금융 상식)·자격증·영업 감각', apt: 2, focus: ['data', 'calc'],
+    jobs: ['fin', 'sales', 'data', 'mgmt', 'dev'], ind: ['fin'],
+    w: { exp: .16, major: .12, g: .12, cert: .16, exam: .14, soc: .14, lang: .06, ca: .04, sch: .06 },
+    bonus: (S) => mx(2, tg(S, 'fin_cert')) * 3 + mx(2, tg(S, 'fin_prep')) * 2 + mx(1, tg(S, 'acct_cert')) * 1.5 + mx(1, tg(S, 'intern')) * 2 },
+  itp: { n: 'IT 플랫폼', i: '📱', grp: 'corp', st: ['doc', 'task', 'int'], thr: 64, cost: 1, sal: [4300, 5600], comp: '아주 셈', sees: '코딩 테스트·직무 과제·만든 것', task: 'coding', roll: 1,
+    jobs: ['dev', 'data', 'plan', 'design', 'sales'], ind: ['it'],
+    w: { ca: .34, exp: .20, idea: .14, major: .08, soc: .08, g: .06, lang: .04, sch: .04 },
+    bonus: (S) => mx(2, tg(S, 'project')) * 2 + mx(2, tg(S, 'portfolio')) * 1.5 + mx(1, tg(S, 'codetest')) * 3 + mx(1, tg(S, 'bootcamp')) * 2 + mx(1, tg(S, 'ai_proj')) * 2 + mx(1, tg(S, 'intern')) * 2 },
+  mfg: { n: '제조·생산기술', i: '⚙️', grp: 'corp', st: ['doc', 'test', 'int'], thr: 47, cost: 1, sal: [3500, 4600], comp: '보통', sees: '전공·기사 자격증·현장 적응', apt: 2, roll: 1,
+    jobs: ['eng', 'rnd'], ind: ['elec', 'auto', 'chem'],
+    w: { major: .26, cert: .16, exp: .20, g: .12, soc: .08, exam: .08, res: .06, lang: .02 },
+    bonus: (S) => mx(2, tg(S, 'tech_cert')) * 3 + mx(1, tg(S, 'thesis')) * 2 + mx(1, tg(S, 'intern')) * 2 + mx(1, tg(S, 'lab')) * 1.5 },
+  retail: { n: '유통·서비스', i: '🛒', grp: 'corp', st: ['doc', 'int'], thr: 44, cost: 1, sal: [3300, 4300], comp: '보통', sees: '현장 감각·소통·영업', roll: 1,
+    jobs: ['sales', 'mgmt', 'plan'], ind: ['retail'],
+    w: { exp: .26, soc: .24, idea: .12, major: .08, g: .08, cert: .06, lang: .06, exam: .06, sch: .02 },
+    bonus: (S) => mx(2, tg(S, 'parttime')) * 1.5 + mx(1, tg(S, 'cafe')) * 1.5 + mx(1, tg(S, 'outreach')) * 2 + mx(1, tg(S, 'manager')) * 3 + mx(1, tg(S, 'intern')) * 2 },
+  game: { n: '게임사', i: '🎮', grp: 'corp', st: ['doc', 'task', 'int'], thr: 53, cost: 1, sal: [3600, 5000], comp: '셈', sees: '포트폴리오·과제·게임 이해', task: 'coding', roll: 1,
+    jobs: ['dev', 'design', 'plan', 'data'], ind: ['game', 'it'],
+    w: { ca: .26, idea: .26, exp: .20, soc: .10, major: .06, lang: .04, g: .04 },
+    bonus: (S) => mx(2, tg(S, 'portfolio')) * 2 + mx(2, tg(S, 'project')) * 1.5 + mx(1, tg(S, 'game')) * 1 + mx(1, tg(S, 'creator')) * 1.5 + mx(1, tg(S, 'contest_win')) * 2 },
+  media: { n: '콘텐츠·미디어', i: '🎞️', grp: 'corp', st: ['doc', 'int'], thr: 45, cost: 1, sal: [2800, 3700], comp: '보통', sees: '포트폴리오·기획력', roll: 1,
+    jobs: ['design', 'plan', 'sales'], ind: ['game'],
+    w: { idea: .38, exp: .22, soc: .14, ai: .10, major: .06, lang: .04, g: .03 },
+    bonus: (S) => mx(3, tg(S, 'creator')) * 2 + mx(2, tg(S, 'portfolio')) * 2 + mx(1, tg(S, 'viral')) * 3 + mx(1, tg(S, 'outreach')) * 1.5 },
+  bio: { n: '바이오·제약', i: '🧬', grp: 'corp', st: ['doc', 'test', 'int'], thr: 51, cost: 1, sal: [3600, 4800], comp: '셈', sees: '전공·실험 경험·연구력', apt: 2, roll: 1,
+    jobs: ['rnd', 'eng', 'care', 'data'], ind: ['bio', 'chem'],
+    w: { major: .26, res: .22, g: .14, cert: .10, exp: .14, lang: .06, exam: .04, sch: .03 },
+    bonus: (S) => mx(2, tg(S, 'lab')) * 2.5 + mx(1, tg(S, 'paper')) * 3 + mx(1, tg(S, 'thesis')) * 1.5 + mx(1, tg(S, 'tech_cert')) * 2,
+    lock: (S) => (['sci', 'eng', 'health'].indexOf(S.major) >= 0 || tg(S, 'tech_cert') > 0 ? null : '자연·공학·보건 전공 또는 기술 자격') },
+  hosp: { n: '병원·전문직 사무 보조', i: '🩺', grp: 'corp', st: ['doc', 'int'], thr: 38, cost: 1, sal: [2700, 3300], comp: '낮음', sees: '자격·꼼꼼함·응대', roll: 1,
+    jobs: ['care', 'mgmt'], ind: ['bio'],
+    w: { major: .20, cert: .20, soc: .22, exp: .20, g: .10, exam: .06 },
+    bonus: (S) => mx(1, tg(S, 'acct_cert')) * 2 + mx(1, tg(S, 'tech_cert')) * 2 + mx(1, tg(S, 'volunteer')) * 2 + mx(1, tg(S, 'office')) * 2 + (S.major === 'health' ? 4 : 0) },
+  global: { n: '해외 취업', i: '🛫', grp: 'alt', st: ['doc', 'int'], thr: 55, cost: 3, sal: [3500, 5500], comp: '셈', sees: '현지 언어·직무 경험·비자', roll: 1,
+    jobs: ['dev', 'data', 'sales', 'plan', 'design', 'eng'], ind: ['it'],
     w: { lang: .30, exp: .20, soc: .12, ca: .12, major: .10, idea: .08, g: .08 },
-    bonus: (S) => mx(2, tg(S, 'abroad')) * 4 + mx(1, tg(S, 'abroad_work')) * 4,
+    bonus: (S) => mx(2, tg(S, 'abroad')) * 4 + mx(1, tg(S, 'abroad_work')) * 4 + mx(1, tg(S, 'kmove')) * 4,
     lock: (S) => (S.st.lang >= 40 && tg(S, 'abroad') > 0 ? null : '어학 40·해외 경험') },
-  grad: { n: '대학원 진학', i: '🎓', st: ['doc', 'int'], thr: 50, cost: 2,
-    w: { g: .30, res: .22, major: .16, lang: .10, exam: .08, idea: .06, soc: .04 },
-    bonus: (S) => mx(2, tg(S, 'lab')) * 3 + mx(1, tg(S, 'rec')) * 4 + mx(3, tg(S, 'grad_prep')) * 2,
+  grad: { n: '대학원 진학', i: '🎓', grp: 'alt', season: [2, 3, 5], seasonWhy: '입시 모집 시기가 아님', st: ['doc', 'int'], thr: 51, cost: 2, sal: null, comp: '보통', sees: '학점·연구 경험·추천서',
+    jobs: ['rnd', 'data'], ind: [],
+    w: { g: .30, res: .22, major: .16, lang: .10, exam: .08, idea: .06, soc: .04, sch: .04 },
+    bonus: (S) => mx(2, tg(S, 'lab')) * 3 + mx(1, tg(S, 'rec')) * 4 + mx(3, tg(S, 'grad_prep')) * 2 + mx(1, tg(S, 'thesis')) * 2,
     lock: (S) => (S.gpa >= 2.9 || tg(S, 'grad_prep') > 0 ? null : '학점 2.9 또는 대학원 준비') },
-  found: { n: '창업', i: '🚀', st: ['launch'], thr: 49, cost: 4,
+  found: { n: '창업', i: '🚀', grp: 'alt', st: ['launch'], thr: 52, cost: 4, sal: null, comp: '시장이 정함', sees: '아이디어·실행·첫 고객',
+    jobs: ['plan', 'dev', 'design', 'sales'], ind: [],
     w: { idea: .32, exp: .22, soc: .14, ca: .14, major: .06 },
     bonus: (S) => mx(2, tg(S, 'startup_try')) * 6 + mx(2, tg(S, 'startup')) * 2 + mx(1, tg(S, 'intern_startup')) * 3 + mx(1, tg(S, 'viral')) * 2,
     lock: (S) => (S.st.idea >= 20 ? null : '기획·창의 20 이상') },
-  free: { n: '프리랜서·크리에이터', i: '🎬', st: ['launch'], thr: 40, cost: 2,
+  free: { n: '프리랜서·크리에이터', i: '🎬', grp: 'alt', st: ['launch'], thr: 43, cost: 2, sal: null, comp: '시장이 정함', sees: '결과물·꾸준함',
+    jobs: ['design', 'plan', 'dev'], ind: [],
     w: { idea: .35, ai: .15, soc: .15, exp: .10, code: .06 },
     bonus: (S) => mx(3, tg(S, 'creator')) * 5 + mx(1, tg(S, 'viral')) * 5 + mx(1, tg(S, 'portfolio')) * 2,
     lock: (S) => (tg(S, 'creator') >= 1 ? null : '콘텐츠 활동 경험') },
 };
-JH.TRACK_ORDER = ['big', 'mid', 'startup', 'pub', 'gov', 'foreign', 'global', 'grad', 'found', 'free'];
+JH.TRACK_ORDER = ['big', 'mid', 'small', 'startup', 'foreign', 'fin', 'itp', 'mfg', 'retail', 'game', 'media', 'bio', 'hosp', 'pub', 'pubinst', 'gov', 'global', 'grad', 'found', 'free'];
+JH.TRACK_GRP = { corp: '기업', pub: '공공', alt: '다른 길' };
 
+// 지어낸 회사 이름(실제 회사와 무관). big 은 관심 산업에 따라 고른다
 JH.COMPANY = {
-  big: ['한울전자', '미래모빌리티', '푸른바다화학', '대한뉴에너지'],
+  big: ['누리반도체', '가온모빌리티', '푸른바다화학', '별무리리테일그룹'],
   mid: ['세림테크', '다솜푸드', '새벗물산', '온누리정밀'],
-  startup: ['쏙쏙랩', '오늘의모아', '핀트리', '라이트웨이브'],
-  pub: ['한결에너지공단', '나라길도로공사', '푸른들농촌공사'],
-  foreign: ['노바 글로벌 코리아', '브라이트 컨설팅', '아틀라스 소프트'],
-  global: ['싱가포르 핀테크 스튜디오', '베를린 앱 컴퍼니', '시드니 물류 플랫폼'],
+  small: ['동글디자인랩', '해담물류', '바른소프트', '미소식품'],
+  startup: ['쏙쏙랩', '모아모아랩', '도토리페이랩', '라이트웨이브'],
+  foreign: ['노바 글로벌 코리아', '브라이트 컨설팅', '오로라 시스템즈 코리아'],
+  pub: ['새빛전력공사', '바닷길항만공사', '푸른숲자원공사'],
+  pubinst: ['미래일자리진흥원', '열린문화재단', '푸른환경정보원'],
+  fin: ['새싹은행', '바른길증권', '든든생명'],
+  itp: ['줄줄플랫폼', '바로배송', '큐브페이지'],
+  mfg: ['단단정밀', '은하모터스부품', '솔솔화학소재'],
+  retail: ['장바구니마트', '한입식품', '별빛편의점'],
+  game: ['구름게임즈', '픽셀숲', '별똥별스튜디오'],
+  media: ['동그라미미디어', '소리상자엔터', '오후세시콘텐츠'],
+  bio: ['초록바이오', '새봄제약', '온세포랩'],
+  hosp: ['푸른마음병원', '반듯회계사무소', '햇살의원'],
+  global: ['싱가포르 핀테크 스튜디오', '베를린 앱 컴퍼니', '도쿄 IT 서비스 회사'],
 };
+JH.BIG_BY_IND = { elec: '누리반도체', auto: '가온모빌리티', chem: '푸른바다화학', retail: '별무리리테일그룹' };
 
+// 채용 시즌 뉴스. e=전체 보정, ind=그 산업에만 보정
 JH.HEADLINES = [
-  { t: '청년 고용 지표가 또 내려갔다는 뉴스가 하루 종일 뜬다.', e: -3 },
-  { t: '대기업 몇 곳이 수시 채용을 늘린다는 소식이 돈다.', e: 2 },
-  { t: '"직무 경험 없는 신입은 서류부터 힘들다"는 기사가 화제다.', e: -1 },
-  { t: '공기업 채용 규모가 조금 늘었다는 보도가 나왔다.', e: 1 },
+  { t: '청년 고용률이 3년째 내려갔다는 뉴스가 하루 종일 뜬다.', e: -3 },
+  { t: '대기업 절반 가까이가 수시 채용을 계획한다는 조사가 나왔다.', e: 1 },
+  { t: '"신입 평가 1순위는 직무 경험"이라는 조사 결과가 화제다.', e: -1 },
+  { t: '공공기관 채용 규모가 늘었다는 보도가 나왔다.', e: 2, ind: 'public' },
   { t: '경기 둔화로 채용 계획을 줄이는 회사가 늘었다고 한다.', e: -4 },
   { t: 'AI 면접과 AI 역량검사를 쓰는 기업이 늘었다는 소식이다.', e: 0 },
-  { t: '반도체와 배터리 업종에서 채용 공고가 쏟아진다.', e: 3 },
+  { t: '반도체 업종에서 채용 공고가 쏟아진다.', e: 4, ind: 'elec' },
   { t: '"경력직만 뽑는다"는 푸념이 커뮤니티에 올라온다.', e: -2 },
+  { t: 'IT 업계 신입 공고가 크게 줄었다는 분석이 나왔다.', e: -4, ind: 'it' },
+  { t: '바이오 기업 몇 곳이 연구직 채용을 늘린다고 한다.', e: 3, ind: 'bio' },
+  { t: '은행들이 하반기 신입 채용 규모를 발표했다.', e: 2, ind: 'fin' },
 ];
 
 // ---- 자소서: 내 경험 카드. 태그 -> [이름, 역량, 글자 수]
@@ -83,7 +154,7 @@ JH.ESSAY_Q = [
   { id: 'fail', p: '실패와 극복', limit: 300, want: ['극복', '끈기', '문제해결', '도전'] },
   { id: 'skill', p: '직무 역량', limit: 250, want: ['분석', '문제해결', '어학', '고객'] },
 ];
-JH.TRACK_POOL = { big: ['협업', '문제해결', '리더십', '직무이해'], mid: ['직무이해', '책임', '협업', '고객'], startup: ['기획', '도전', '문제해결', '직무이해'], pub: ['책임', '끈기', '협업', '분석'], foreign: ['어학', '직무이해', '문제해결', '협업'], global: ['도전', '어학', '극복', '협업'], grad: ['분석', '끈기', '문제해결', '어학'] };
+JH.TRACK_POOL = { big: ['협업', '문제해결', '리더십', '직무이해'], mid: ['직무이해', '책임', '협업', '고객'], small: ['책임', '직무이해', '고객', '끈기'], startup: ['기획', '도전', '문제해결', '직무이해'], foreign: ['어학', '직무이해', '문제해결', '협업'], pub: ['책임', '끈기', '협업', '분석'], pubinst: ['책임', '협업', '고객', '끈기'], fin: ['고객', '분석', '책임', '협업'], itp: ['문제해결', '기획', '분석', '도전'], mfg: ['문제해결', '책임', '분석', '끈기'], retail: ['고객', '기획', '협업', '책임'], game: ['기획', '문제해결', '도전', '협업'], media: ['기획', '고객', '도전', '협업'], bio: ['분석', '끈기', '문제해결', '책임'], hosp: ['책임', '고객', '협업', '끈기'], global: ['도전', '어학', '극복', '협업'], grad: ['분석', '끈기', '문제해결', '어학'] };
 
 // ---- 면접 질문 은행. 보기: tag(경험을 말하는 답, 없으면 '있는 척'), st(능력치가 받쳐 줘야 하는 답), 둘 다 없으면 누구나 하는 답
 const I = (t, q, r) => Object.assign({ t, q }, r || {});
@@ -202,27 +273,38 @@ JH.IVFU = {
     I('준비한 답이 없어 잠시 침묵한다', .05)] },
 };
 
-// ---- 엔딩. body(S) 가 본문. hint 는 다른 갈래 힌트
-const R = (s) => s;
+// ---- 엔딩. body(S, o) 가 본문(o.co 회사 이름, o.sal 연봉). hint 는 다른 갈래 힌트
 JH.ENDINGS = {
-  big: { n: '대기업 신입 사원', e: '🏢', body: (S, o) => `${o.co}의 신입 사원증을 받았다. 연수원 첫날, 인사 담당자가 말했다. "서류에서 눈에 띈 건 ${S.topExp}였습니다." 월급은 처음 보는 숫자다. 책상 위에는 이미 팀 회식 일정이 올라와 있다.`, hint: '다른 갈래 힌트 - 공기업은 시험력(NCS) 중심, 외국계는 어학과 직무경험이 열쇠다.' },
-  mid: { n: '중견·중소기업 입사', e: '🏭', body: (S, o) => `${o.co}에서 첫 출근을 했다. 사수가 "여기선 배우는 속도가 곧 연봉이야"라고 했다. 규모는 작지만 한 사람이 맡는 일이 넓다. 1년 반 뒤 이직 얘기가 오갈 만큼 현실적인 출발이다.`, hint: '다른 갈래 힌트 - 인턴 경험을 더 쌓으면 대기업과 스타트업 문이 더 열린다.' },
-  startup: { n: '스타트업 합류', e: '🧃', body: (S, o) => `${o.co}의 슬랙 채널에 환영 이모지가 20개 달렸다. 대표님이 말했다. "일단 이거부터 맡아 봐요." 직급은 없고 책임은 많다. 오늘 저녁 간식은 처음 보는 과자다.`, hint: '다른 갈래 힌트 - 창업을 직접 해 보고 싶다면 창업 시도 경험과 기획·창의를 올려 보자.' },
+  big: { n: '대기업 신입 사원', e: '🏢', body: (S, o) => `${o.co}의 신입 사원증을 받았다. 연수원 첫날, 인사 담당자가 말했다. "서류에서 눈에 띈 건 ${S.topExp}였습니다." 책상 위에는 이미 팀 회식 일정이 올라와 있다.`, hint: '다른 갈래 힌트 - 공기업은 NCS 필기, 금융권은 필기와 자격증이 열쇠다.' },
+  mid: { n: '중견기업 입사', e: '🏭', body: (S, o) => `${o.co}에서 첫 출근을 했다. 사수가 "여기선 배우는 속도가 곧 연봉이야"라고 했다. 맡는 일이 넓고, 1년 반 뒤 이직 얘기가 오갈 만큼 현실적인 출발이다.`, hint: '다른 갈래 힌트 - 인턴 경험을 더 쌓으면 대기업과 IT 플랫폼 문이 더 열린다.' },
+  small: { n: '중소기업 입사', e: '🏪', body: (S, o) => `${o.co}의 직원은 스무 명 남짓. 첫 주에 거래처 세 곳을 돌았다. 대표님이 "여긴 네가 하는 만큼 네 이름이 남는다"고 했다. 1~2년 뒤 이 경력으로 다시 도전하는 선배도 많다.`, hint: '다른 갈래 힌트 - 여기서 쌓은 경력은 다음 지원서의 첫 줄이 된다(중고신입).' },
+  startup: { n: '스타트업 합류', e: '🧃', body: (S, o) => `${o.co}의 메신저 채널에 환영 이모지가 20개 달렸다. 대표님이 말했다. "일단 이거부터 맡아 봐요." 직급은 없고 책임은 많다.`, hint: '다른 갈래 힌트 - 창업을 직접 해 보고 싶다면 창업 시도 경험과 기획·창의를 올려 보자.' },
+  foreign: { n: '외국계 기업 입사', e: '🌐', body: (S, o) => `${o.co}의 온보딩은 영어였다. 첫 회의에서 알아들은 단어는 70%. 나머지는 맥락으로 채웠다. 팀원들이 "일찍 퇴근하는 법"을 가르쳐 줘서 문화 충격이 가장 컸다.`, hint: '다른 갈래 힌트 - 해외 경험을 더 쌓으면 해외 취업 문이 열린다.' },
   pub: { n: '공기업 입사', e: '🏛️', body: (S, o) => `${o.co} 합격 발표 날, 필기 점수와 면접 점수가 나란히 표시되었다. 공채 동기들과 연수에서 처음 만나 서로의 풍경을 알게 되었다. 정년 이야기가 나오는 신입 환영회가 낯설고 든든하다.`, hint: '다른 갈래 힌트 - 공무원 루트는 시험력을 더 끌어올리면 열린다.' },
-  gov: { n: '공무원 합격', e: '📚', body: (S) => `합격자 발표 페이지에서 내 수험번호를 세 번 확인했다. 인강 2배속, 독서실 칸막이, 기출 회독이 한꺼번에 지나갔다. 임용 후 첫 부서에서 "신규 오셨죠?"라는 말이 낯설고 따뜻하다.`, hint: '다른 갈래 힌트 - 공기업은 NCS와 서류, 면접까지 평가가 넓다. 시험력과 자격증을 같이 올려 보자.' },
-  foreign: { n: '외국계 기업 입사', e: '🌐', body: (S, o) => `${o.co}의 온보딩은 영어였다. 첫 회의에서 알아들은 단어는 70%. 하지만 나머지는 맥락으로 채웠다. 팀원들이 "일찍 퇴근하는 법"을 가르쳐 줘서 문화 충격이 가장 컸다.`, hint: '다른 갈래 힌트 - 해외 경험을 더 쌓으면 해외 취업 문이 열린다.' },
-  global: { n: '해외 취업', e: '🛫', body: (S, o) => `${o.co}의 오피스는 창밖으로 낯선 도시가 보인다. 비자 서류를 서른 번 확인하고 나서야 비행기를 탔다. 집에 전화할 때마다 시차를 계산한다. 그래도 새 언어로 농담을 하는 날이 늘고 있다.`, hint: '다른 갈래 힌트 - 한국 기업이 맞다면 어학보다 직무경험을 더 쌓는 편이 유리하다.' },
+  pubinst: { n: '공공기관 입사', e: '🏢', body: (S, o) => `${o.co}에 첫 출근했다. 민원 전화가 세 번 울리기 전에 사수가 규정집 위치를 알려 줬다. 화려하진 않아도 하루가 단단하게 굴러간다.`, hint: '다른 갈래 힌트 - NCS 점수를 더 올리면 공기업도 노려 볼 만하다.' },
+  gov: { n: '공무원 합격', e: '📚', body: (S) => `합격자 발표 페이지에서 내 수험번호를 세 번 확인했다. 인강 2배속, 독서실 칸막이, 기출 회독이 한꺼번에 지나갔다. 첫 부서에서 "신규 오셨죠?"라는 말이 낯설고 따뜻하다.`, hint: '다른 갈래 힌트 - 공기업은 NCS와 서류, 면접까지 평가가 넓다.' },
+  fin: { n: '금융권 입사', e: '🏦', body: (S, o) => `${o.co} 연수에서 첫 주 내내 상품 설명서를 외웠다. 지점 발령 첫날, 번호표 기계 소리가 하루의 박자가 되었다. 정장 소매가 벌써 닳기 시작했다.`, hint: '다른 갈래 힌트 - 데이터 역량을 같이 쌓으면 금융 IT·데이터 직무도 열린다.' },
+  itp: { n: 'IT 플랫폼 입사', e: '📱', body: (S, o) => `${o.co}의 첫 코드 리뷰에 댓글이 열두 개 달렸다. 다들 "처음엔 다 그래요"라고 했다. 내가 만든 버튼 하나가 다음 주 배포에 들어간다.`, hint: '다른 갈래 힌트 - 해외 경험과 어학을 더하면 해외 취업도 가능하다.' },
+  mfg: { n: '제조·생산기술 입사', e: '⚙️', body: (S, o) => `${o.co} 공장 안전 교육을 마치고 안전화를 받았다. 설비 소리가 처음엔 크게 들리더니 이틀 만에 리듬이 되었다. 불량률 그래프가 내 첫 숙제다.`, hint: '다른 갈래 힌트 - 연구 경험을 쌓으면 연구개발이나 대학원 쪽도 열린다.' },
+  retail: { n: '유통·서비스 입사', e: '🛒', body: (S, o) => `${o.co}의 신입은 매장부터 배운다. 진열대 앞에서 손님 동선을 세는 일이 이렇게 재미있을 줄 몰랐다. 매출표가 매일 아침 성적표처럼 날아온다.`, hint: '다른 갈래 힌트 - 기획 경험을 더하면 본사 기획·MD 쪽으로 넓힐 수 있다.' },
+  game: { n: '게임사 입사', e: '🎮', body: (S, o) => `${o.co}의 사원증 뒷면에 사내 게임 대회 일정이 붙어 있었다. 첫 업무는 버그 목록 200줄. 내가 고친 한 줄이 다음 업데이트에 들어간다.`, hint: '다른 갈래 힌트 - 포트폴리오를 더 쌓으면 IT 플랫폼과 해외 쪽도 열린다.' },
+  media: { n: '콘텐츠·미디어 입사', e: '🎞️', body: (S, o) => `${o.co}의 회의실 화이트보드에는 지난주 조회수가 적혀 있다. 첫 기획안이 반려되던 날, 선배가 "반려는 시작이라는 뜻"이라고 했다.`, hint: '다른 갈래 힌트 - 내 채널을 키우면 프리랜서·크리에이터 길도 있다.' },
+  bio: { n: '바이오·제약 입사', e: '🧬', body: (S, o) => `${o.co} 실험실 가운에 내 이름이 박혔다. 첫 달은 장비 사용법과 기록 규정을 익히는 데 다 썼다. 실험 노트 첫 장에 날짜를 쓰는 손이 조금 떨렸다.`, hint: '다른 갈래 힌트 - 연구를 더 깊게 하고 싶다면 대학원도 길이다.' },
+  hosp: { n: '병원·전문직 사무 입사', e: '🩺', body: (S, o) => `${o.co}의 접수 데스크에서 하루가 시작된다. 이름을 부르고, 서류를 맞추고, 숫자를 확인한다. "꼼꼼하네요"라는 말을 첫 주에 세 번 들었다.`, hint: '다른 갈래 힌트 - 자격증을 더 쌓으면 공공기관 쪽도 노려 볼 수 있다.' },
+  global: { n: '해외 취업', e: '🛫', body: (S, o) => `${o.co}의 오피스는 창밖으로 낯선 도시가 보인다. 비자 서류를 서른 번 확인하고 나서야 비행기를 탔다. 새 언어로 농담을 하는 날이 늘고 있다.`, hint: '다른 갈래 힌트 - 한국 기업이 맞다면 어학보다 직무경험을 더 쌓는 편이 유리하다.' },
   grad: { n: '대학원 진학', e: '🎓', body: (S) => `연구실 키를 받았다. 지도 교수님이 "첫 학기는 논문을 읽는 법부터"라고 하셨다. 장학금과 연구비로 생활은 빠듯하지만 질문 하나에 몇 달을 쓰는 일이 이상하게 설렌다.`, hint: '다른 갈래 힌트 - 연구보다 현업이라면 인턴과 프로젝트 경험을 더 쌓자.' },
   found: { n: '창업의 길', e: '🚀', body: (S) => `사업자 등록증이 나왔다. 대표라는 직함은 어색하고 통장은 비어 있다. 첫 고객이 "써 보니 괜찮네요"라고 했다. 그 한마디로 이번 달을 버텼다.`, hint: '다른 갈래 힌트 - 안정이 필요하다면 스타트업 인턴을 먼저 겪어 보자.' },
-  free: { n: '프리랜서·크리에이터', e: '🎬', body: (S) => `정해진 출근 시간이 없다. 마감은 매일이다. 콘텐츠 몇 개가 터지고 몇 개가 조용히 묻혔다. 통장 숫자는 불안정하지만, 내 이름으로 만든 결과물이 쌓이고 있다.`, hint: '다른 갈래 힌트 - 안정적인 수입이 필요하면 스타트업이나 중견 마케팅 직무를 노려 보자.' },
-  intern: { n: '금턴, 정규직 전환', e: '🪪', body: (S, o) => `${o.co}에서 인턴 평가 후 "정규직 전환 대상" 메일이 왔다. 같은 사무실, 같은 자리, 달라진 사원증. 같이 인턴을 하던 동기 둘은 아쉽게 전환되지 않았다. 마음이 복잡하다.`, hint: '다른 갈래 힌트 - 다른 회사의 공채 문도 열어 두면 선택지가 넓어진다.' },
+  free: { n: '프리랜서·크리에이터', e: '🎬', body: (S) => `정해진 출근 시간이 없다. 마감은 매일이다. 콘텐츠 몇 개가 터지고 몇 개가 조용히 묻혔다. 통장 숫자는 불안정하지만, 내 이름으로 만든 결과물이 쌓이고 있다.`, hint: '다른 갈래 힌트 - 안정적인 수입이 필요하면 콘텐츠·미디어 회사를 노려 보자.' },
+  intern: { n: '인턴에서 정규직 전환', e: '🪪', body: (S, o) => `${o.co}에서 인턴 평가 후 "정규직 전환 대상" 메일이 왔다. 같은 사무실, 같은 자리, 달라진 사원증. 같이 인턴을 하던 동기 둘은 아쉽게 전환되지 않았다. 마음이 복잡하다.`, hint: '다른 갈래 힌트 - 다른 회사의 공채 문도 열어 두면 선택지가 넓어진다.' },
   rest: { n: '쉬었음, 그리고 회복', e: '🌿', body: (S) => `한동안 아무것도 하지 않았다. 이유 없이 쉬는 일이 가장 어려웠다. 동네 산책이 일과가 되었고, 다시 이력서를 열었을 때 손이 떨리지 않았다. 천천히 가기로 했다.`, hint: '다른 갈래 힌트 - 멘탈을 챙기며 일정에 휴식을 넣으면 다른 결말이 열린다.' },
-  retry: { n: '취업 재수, 한 번 더', e: '🔁', body: (S) => `졸업식은 끝났고 합격 메일은 오지 않았다. 졸업 유예 신청서를 쓰고, 다시 공고를 연다. 이번에는 지난 탈락 메일을 표로 정리했다. 다음 시즌의 나는 조금 다르다.`, hint: '다른 갈래 힌트 - 인턴과 프로젝트 경험을 쌓으면 서류 단계가 확 달라진다.' },
-  other: { n: '전혀 다른 길', e: '🧭', body: (S) => `이력서에 쓸 수 없는 길을 골랐다. 손으로 만드는 일, 여행하며 배우는 일, 이름 없는 일. 친구들은 "너답다"고 했고 가족은 한숨을 쉬었다. 내 지도는 지금부터 그려진다.`, hint: '다른 갈래 힌트 - 안정이 필요하면 공채·공시 루트의 경험을 쌓아 두자.' },
+  retry: { n: '취업 재수, 한 번 더', e: '🔁', body: (S) => `졸업식은 끝났고 합격 메일은 오지 않았다. 다시 공고를 연다. 이번에는 지난 탈락 메일을 표로 정리했다. 다음 시즌의 나는 조금 다르다.`, hint: '다른 갈래 힌트 - 중소기업·공공기관·스타트업처럼 문이 넓은 곳을 하나 섞어 지원하면 첫 경력이 생긴다.' },
+  other: { n: '전혀 다른 길', e: '🧭', body: (S) => `이력서에 쓸 수 없는 길을 골랐다. 손으로 만드는 일, 여행하며 배우는 일, 이름 없는 일. 친구들은 "너답다"고 했고 가족은 한숨을 쉬었다. 내 지도는 지금부터 그려진다.`, hint: '다른 갈래 힌트 - 안정이 필요하면 공공·공시 루트의 경험을 쌓아 두자.' },
   wed: { n: '결혼 먼저, 둘이서 시작', e: '💍', body: (S) => `합격 메일은 오지 않았다. 대신 ${JH.relNm(S, 'love')}과 정한 결혼식 날짜가 달력에 동그라미로 남았다. 둘이 반반씩 일하며 다음 시즌을 노리기로 했다. 불안한 시작이지만 식탁에는 의자가 두 개다.`, hint: '다른 갈래 힌트 - 연애를 끝까지 이어 간 판에서만 나온다. 취업과 사랑을 같이 잡으려면 데이트 칸과 직무 경험을 같이 챙기자.' },
   family: { n: '가업, 우리 가게', e: '🏪', body: (S) => `가게 문을 여는 건 이제 내 몫이다. 단골 어르신이 "젊은 사장님"이라 부른다. 장부와 재고와 손님을 동시에 본다. 어쩌면 회사와 가게는 같은 퍼즐의 다른 조각이다.`, hint: '다른 갈래 힌트 - 외부 회사 경험을 쌓으면 가게를 더 크게 키울 수 있다.' },
 };
-JH.END_ORDER = ['big', 'mid', 'startup', 'pub', 'gov', 'foreign', 'global', 'grad', 'found', 'free', 'intern', 'retry', 'rest', 'other', 'family', 'wed'];
+JH.END_ORDER = ['big', 'mid', 'small', 'startup', 'foreign', 'fin', 'itp', 'mfg', 'retail', 'game', 'media', 'bio', 'hosp', 'pub', 'pubinst', 'gov', 'global', 'grad', 'found', 'free', 'intern', 'retry', 'rest', 'other', 'family', 'wed'];
+// 회사에 들어간 엔딩(모의실험 '취업 성공'에 세는 것)
+JH.END_JOB = ['big', 'mid', 'small', 'startup', 'foreign', 'fin', 'itp', 'mfg', 'retail', 'game', 'media', 'bio', 'hosp', 'pub', 'pubinst', 'gov', 'global', 'intern'];
 
 // 한 판 요약에 쓰는 태그 이름
 JH.TAGNAME = {
@@ -230,5 +312,6 @@ JH.TAGNAME = {
   startup_try: () => '창업 시도', abroad: () => '해외 경험', creator: () => '콘텐츠 제작', lab: () => '연구실 경험', exam_prep: (n) => `시험 준비 ${n}회`, parttime: (n) => `알바 ${n}회`,
   cert: (n) => `자격증 ${n}개`, project: (n) => `프로젝트 ${n}개`, volunteer: () => '봉사', travel: () => '여행', craft: () => '기술 클래스', mil: () => '군 복무', bootcamp: () => '부트캠프',
   ai_proj: () => 'AI 서비스 제작', family_shop: () => '가게 일', burnout: () => '번아웃 경험', gym: () => '운동 습관', manager: () => '매장 매니저', referral: () => '선배 추천', boss_ref: () => '경력확인서', date: (n) => `데이트 ${n}회`,
+  society: () => '직무 학회', job_explore: (n) => `커피챗 ${n}회`, essay_fb: (n) => `자소서 첨삭 ${n}회`, apply_try: (n) => `수시 지원 ${n}회`, thesis: () => '졸업 프로젝트', pub_intern: () => '공공기관 청년인턴', ind_study: (n) => `기업 분석 ${n}회`, codetest: () => '코딩 테스트 연습',
 };
 })();

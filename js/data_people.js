@@ -4,11 +4,11 @@
 const JH = globalThis.JH = globalThis.JH || {};
 const TH = [3, 7, 12, 18];   // 친밀도 값이 이만큼이면 ♥ 1~4단계
 JH.PEOPLE = {
-  rival: { nm: '도하', who: '도하', e: '🧑‍🎓', role: '같은 과 동기 · 라이벌', how: '전공 공부·스터디·공모전·친구 활동', intro: '1학년 전공 수업 조별 발표' },
-  senior: { nm: '서진', who: '서진 선배', e: '🎸', role: '동아리 선배', how: '동아리·학생회·대외활동·박람회', intro: '1학년 신입 환영회' },
-  prof: { nm: '변 교수님', who: '변 교수님', e: '👨‍🏫', role: '지도 교수', how: '전공 공부·연구실·대학원 준비', intro: '1~2학년 전공 수업' },
-  boss: { nm: '오 사장님', who: '오 사장님', e: '🧑‍🍳', role: '알바 사장님', how: '카페·편의점 알바', intro: '알바를 시작한 첫 달' },
-  love: { nm: '연인', who: '연인', e: '💞', role: '연애 상대', how: '미팅·소개팅에서 만난 뒤 데이트·친구·연애·여행', intro: '미팅(1~2학년) 또는 소개팅' },
+  rival: { nm: '도하', who: '도하', e: '🧑‍🎓', role: '같은 과 동기 · 라이벌', how: '전공 공부·스터디·공모전·친구 활동', intro: '전공 팀플(처음부터 아는 사이)' },
+  senior: { nm: '서진', who: '서진 선배', e: '🎸', role: '동아리 선배', how: '동아리·학생회·대외활동·박람회', intro: '동아리 뒤풀이(동아리를 했다면 처음부터 아는 사이)' },
+  prof: { nm: '변 교수님', who: '변 교수님', e: '👨‍🏫', role: '지도 교수', how: '전공 공부·연구실·대학원 준비', intro: '전공 수업 질문(학점이 높으면 처음부터 아는 사이)' },
+  boss: { nm: '오 사장님', who: '오 사장님', e: '🧑‍🍳', role: '알바 사장님', how: '카페·편의점 알바', intro: '카페·편의점 알바 첫 달(서비스 알바를 했다면 처음부터 아는 사이)' },
+  love: { nm: '연인', who: '연인', e: '💞', role: '연애 상대', how: '미팅·소개팅에서 만난 뒤 데이트·친구·연애·여행', intro: '미팅(3학년) 또는 소개팅' },
 };
 JH.PEOPLE_ORDER = ['rival', 'senior', 'prof', 'boss', 'love'];
 JH.relLv = function (S, k) { const v = (S.rel && S.rel[k]) || 0; return v >= TH[3] ? 4 : v >= TH[2] ? 3 : v >= TH[1] ? 2 : v >= TH[0] ? 1 : 0; };
@@ -18,7 +18,7 @@ JH.REL_TH = TH;
 // 활동을 하면 같이 오르는 친밀도(만난 사람만). 값은 한 칸당.
 JH.REL_ACT = {
   study: { rival: 0.6, prof: 0.5 }, cram: { rival: 0.5 }, essay_study: { rival: 1.0, senior: 0.5 }, contest: { rival: 1.0, senior: 0.6 }, toeic: { rival: 0.5 },
-  lab: { prof: 1.7 }, grad_prep: { prof: 1.3 }, season: { prof: 0.4 }, cert_tech: { prof: 0.4 },
+  lab: { prof: 1.7 }, grad_prep: { prof: 1.3 }, retake: { prof: 0.4 }, thesis: { prof: 1.0 }, society: { senior: 0.5, rival: 0.4 }, coffee: { senior: 0.4 }, cert_tech: { prof: 0.4 },
   club: { senior: 1.3 }, club_lead: { senior: 1.6 }, council: { senior: 1.0 }, outreach: { senior: 0.8 }, jobfair: { senior: 0.6 }, career: { senior: 0.4 },
   cafe: { boss: 1.4 }, conv: { boss: 1.2 }, family_shop: { boss: 0.3 },
   friends: { rival: 0.6, love: 1.2 }, date: { love: 1.9 }, travel: { love: 0.9 },
@@ -26,9 +26,9 @@ JH.REL_ACT = {
 // 채용 시즌에 돌아오는 일. 가산은 지원 갈래별(all=전부). int 는 면접 전형 가산.
 JH.RETURNS = [
   { k: 'senior', ok: (S) => JH.relLv(S, 'senior') >= 3,
-    bonus: (S) => { const m = S.flags.fest_lead ? 1.5 : 1; const r = (S.tags.referral || 0) ? 2 : 0; return { mid: 3 * m + r, startup: 3 * m + r, big: 2 * m + r, pub: 1, foreign: 1 }; },
+    bonus: (S) => { const m = S.flags.fest_lead ? 1.5 : 1; const r = (S.tags.referral || 0) ? 2 : 0; return { mid: 3 * m + r, small: 3 * m + r, startup: 3 * m + r, big: 2 * m + r, itp: 2 * m + r, retail: 2 * m + r, pub: 1, foreign: 1 }; },
     text: (S) => S.flags.fest_lead
-      ? '서진 선배: "우리 팀 인턴 공고 보냈다. 2학년 축제 때 네가 만든 일정표, 아직 기억나." ▶ 그때 그 일이 돌아왔다. 2학년 축제를 맡았던 일이 지원서의 한 줄이 되었다.'
+      ? '서진 선배: "우리 팀 인턴 공고 보냈다. 축제 때 네가 만든 일정표, 아직 기억나." ▶ 그때 그 일이 돌아왔다. 축제를 맡았던 일이 지원서의 한 줄이 되었다.'
       : '서진 선배가 사내 채용 공고를 보내 줬다. "환영회 때 간식 당번 안 시킨 보답이다." ▶ 그때 그 인연이 돌아왔다.' },
   { k: 'rival', ok: (S) => JH.relLv(S, 'rival') >= 3,
     bonus: (S) => ({ all: 1.5 }), int: (S) => (S.flags.ivpact ? 2.5 : 1),
@@ -36,17 +36,17 @@ JH.RETURNS = [
       ? '도하: "너 면접 언제야? 그때 같이 하던 모의면접, 오늘도 한 번 하자." ▶ 그때 그 일이 돌아왔다. 둘이서 주고받던 모의면접이 지금 입에 붙어 있다.'
       : (S.tags.study_buddy ? '도하가 오답 노트 사진을 보냈다. "우리 같이 만든 거, 이번에도 써먹자." ▶ 그때 그 일이 돌아왔다.' : '도하: "나도 같은 시즌에 낸다. 이번엔 누가 먼저 붙나 보자." 경쟁자가 있다는 건 생각보다 든든하다.') },
   { k: 'prof', ok: (S) => JH.relLv(S, 'prof') >= 3,
-    bonus: (S) => ({ grad: 3 + (S.tags.lab ? 1 : 0), pub: 1, big: 1, foreign: 1 }),
+    bonus: (S) => ({ grad: 3 + (S.tags.lab ? 1 : 0), bio: 2, mfg: 1, pub: 1, big: 1, foreign: 1 }),
     text: (S) => '변 교수님이 추천서 초안을 먼저 보내 오셨다. "수업 때 질문하던 학생이라고 쓰겠네." ▶ ' + (S.tags.lab || S.flags.prof_ask ? '그때 연구실에서 보낸 시간이 돌아왔다.' : '그때 찾아가 질문하던 일이 돌아왔다.') },
   { k: 'boss', ok: (S) => JH.relLv(S, 'boss') >= 3,
-    bonus: (S) => { const m = S.tags.boss_ref ? 1.5 : 1; return { mid: 3 * m, startup: 2 * m, pub: 1 * m, big: 1 }; },
+    bonus: (S) => { const m = S.tags.boss_ref ? 1.5 : 1; return { mid: 3 * m, small: 3 * m, retail: 3 * m, hosp: 2 * m, startup: 2 * m, pub: 1 * m, big: 1 }; },
     text: (S) => '오 사장님이 경력확인서를 써 줬다. "여기서 일한 시간, 이력서에 당당하게 써." ▶ 그때 가게에서 보낸 시간이 돌아왔다.' },
   { k: 'love', ok: (S) => JH.relLv(S, 'love') >= 2 && (S.love.st === 'dating' || S.love.st === 'engaged'),
     bonus: (S) => ({ all: 1 }),
     text: (S) => JH.relNm(S, 'love') + '이 면접 전날 짧게 보냈다. "오늘은 걱정 안 할게. 내일 끝나면 맛있는 거 먹자." 멘탈이 조금 올랐다.', mp: 3 },
 ];
 // 엔딩 한마디: 엔딩 묶음(corp, grad, solo, rest)별
-JH.END_GROUP = { big: 'corp', mid: 'corp', startup: 'corp', pub: 'corp', gov: 'corp', foreign: 'corp', global: 'corp', intern: 'corp', grad: 'grad', found: 'solo', free: 'solo', family: 'solo', other: 'solo', wed: 'solo', rest: 'rest', retry: 'rest' };
+JH.END_GROUP = { big: 'corp', mid: 'corp', small: 'corp', startup: 'corp', pub: 'corp', pubinst: 'corp', gov: 'corp', foreign: 'corp', fin: 'corp', itp: 'corp', mfg: 'corp', retail: 'corp', game: 'corp', media: 'corp', bio: 'corp', hosp: 'corp', global: 'corp', intern: 'corp', grad: 'grad', found: 'solo', free: 'solo', family: 'solo', other: 'solo', wed: 'solo', rest: 'rest', retry: 'rest' };
 JH.END_LINES = {
   rival: {
     corp: '도하에게서 문자가 왔다. "합격 축하. 이번엔 네가 먼저네. 연봉 협상은 내가 이길 거다."',
