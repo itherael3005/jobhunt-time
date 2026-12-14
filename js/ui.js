@@ -3,7 +3,7 @@
 'use strict';
 const JH = globalThis.JH, G = JH.G, MG = JH.MG;
 const $ = (s, e) => (e || document).querySelector(s);
-const SAVE = 'jh_save_v3', OLDSAVE = 'jh_save_v1', OLDSAVE2 = 'jh_save_v2', DEX = 'jh_dex_v1';   // 판 저장(취뽀하겠어 v3) / 예전 판 저장 / 엔딩 도감
+const SAVE = 'jh_save_v3', OLDSAVE = 'jh_save_v1', OLDSAVE2 = 'jh_save_v2', DEX = 'jh_dex_v1', LASTLB = 'jh_lblast_v1';   // 판 저장(취뽀하겠어 v3) / 예전 판 저장 / 엔딩 도감 / 지난 판 돌아보기 답
 const HEART = (n) => '♥'.repeat(n) + '♡'.repeat(4 - n);
 const FAST = /[?&]fast=1/.test(location.search);
 const SLOTL = ['평일 오전', '평일 오후', '저녁·밤', '주말', '여가'];
@@ -17,6 +17,8 @@ const HNAME = { hp: '체력', mp: '멘탈' };
 // ---------- 저장
 function save() { try { const c = Object.assign({}, S); delete c.cur; delete c.queue; delete c.P; delete c.__before; localStorage.setItem(SAVE, JSON.stringify(c)); } catch (e) { /* 저장 불가 */ } }
 function loadSave() { try { const j = localStorage.getItem(SAVE); if (!j) return null; const o = JSON.parse(j); if (!o || o.v !== G.VER) return null; return G.load(o); } catch (e) { return null; } }
+function lastLb() { try { const o = JSON.parse(localStorage.getItem(LASTLB) || 'null'); return o && JH.LB.every((q) => JH.lbOpt(q.k, o[q.k])) ? o : null; } catch (e) { return null; } }
+function saveLastLb(lb) { try { localStorage.setItem(LASTLB, JSON.stringify(lb)); } catch (e) { /* */ } }
 function dex() { try { return JSON.parse(localStorage.getItem(DEX) || '{}'); } catch (e) { return {}; } }
 function markDex(id) { const d = dex(); d[id] = (d[id] || 0) + 1; try { localStorage.setItem(DEX, JSON.stringify(d)); } catch (e) { /* */ } }
 
@@ -57,7 +59,7 @@ function hud() {
 function title() {
   S = null; hud(); const sv = loadSave(); let oldNote = '';
   try { if (localStorage.getItem(OLDSAVE) || localStorage.getItem(OLDSAVE2)) { localStorage.removeItem(OLDSAVE); localStorage.removeItem(OLDSAVE2); oldNote = '<div class="news" style="margin-top:14px">📦 예전 판(1학년부터 시작하던 판)의 저장은 새 규칙(3학년 2학기에 내 스펙으로 시작)과 맞지 않아 이어 할 수 없다. 새로 시작해 주세요. 엔딩 도감은 그대로 남아 있다.</div>'; } } catch (e) { /* */ }
-  set('<div class="ttl"><div class="logo">💼</div><h1>취뽀하겠어</h1><p class="sub">3학년 2학기, 지금 내 스펙에서 시작한다.<br>졸업까지 남은 1년 반, 무엇을 하고 어디에 낼지 고른다.<br>스펙이 낮아도 길은 있고, 높아도 저절로 붙지는 않는다.</p></div>' + oldNote +
+  set('<div class="ttl"><div class="logo">💼</div><h1>취뽀하겠어</h1><p class="sub">3학년 2학기, 지금 내 스펙에서 시작한다.<br>졸업까지 남은 1년 반, 무엇을 하고 어디에 낼지 고른다.<br>스펙이 낮아도 길은 있고, 높아도 저절로 붙지는 않는다.<br>시작 전에 1~3학년을 돌아보는 질문 5개가 있다.</p></div>' + oldNote +
     (sv ? '<div class="card sub" style="margin-top:14px">저장된 판: ' + sv.sched[sv.i].label + ' · ' + JH.G.MAJOR[sv.major] + '</div>' : ''),
     (sv ? '<button class="btn pri" id="ct">이어 하기</button>' : '') + '<button class="btn ' + (sv ? '' : 'pri') + '" id="nw">새로 시작</button><button class="btn sm" id="dx">📖 도감</button>');
   if (sv) $('#ct').onclick = () => { S = sv; hud(); go(); };
@@ -66,7 +68,29 @@ function title() {
 // 시작: 내 스펙 넣기(전부 고르기, 타자 없음) -> 관심 직무·산업·희망 초봉 -> 확인
 const PRIV = '<div class="priv">🔒 입력한 스펙은 이 기기(브라우저) 안에만 저장되고 어디로도 보내지 않는다.</div>';
 function setup(sp0, page0) {
-  const sp = sp0 || JH.specDefault(); let pi = page0 || 0; const NP = JH.SPEC_PAGES.length + 2;
+  const sp = sp0 || JH.specDefault(); let pi = page0 || 0; const SPN = JH.SPEC_PAGES.length; const NP = SPN + 2 + JH.LB.length;   // 스펙 쪽 + 목표 + 돌아보기 질문 5개 + 확인
+  const FIRSTLB = SPN + 1;
+  const lbAns = (k) => (sp.lb || {})[k];
+  const lbDone = () => JH.LB.every((q) => lbAns(q.k));
+  function lbChips(o) {
+    const fx = o.fx(sp); const out = []; const add = (up, t) => out.push('<span class="chip ' + (up ? 'up' : 'dn') + '">' + (up ? '+' : '-') + t + '</span>');
+    for (const k in fx.st || {}) if (STN[k] && fx.st[k]) add(fx.st[k] > 0, STN[k][1]);
+    if (fx.gpa) add(fx.gpa > 0, '학점');
+    if (fx.cash) add(fx.cash > 0, '돈'); if (fx.debt) add(false, '빚');
+    if (fx.hp) add(fx.hp > 0, '체력'); if (fx.mp) add(fx.mp > 0, '멘탈');
+    const who = {}; for (const k in fx.met || {}) who[k] = 1; for (const k in fx.rel || {}) if (fx.rel[k] > 0) who[k] = 1;
+    for (const k in who) { if (k === 'love' && !G.loveOn({ love: { st: sp.love === 'dating' ? 'dating' : sp.love === 'some' ? 'met' : 'none' } })) continue; add(true, (k === 'love' ? '연인' : JH.PEOPLE[k].who) + ' 사이'); }
+    for (const k in fx.rel || {}) if (fx.rel[k] < 0) add(false, JH.PEOPLE[k].who + ' 사이');
+    if (o.v === 'leave') add(false, '이후 휴학 카드');
+    return '<div class="chips" style="margin-top:6px">' + out.join('') + '</div>';
+  }
+  function lbPage(qi) {
+    const q = JH.LB[qi]; const cur = lbAns(q.k);
+    const last = qi === 0 ? lastLb() : null;
+    return (qi === 0 ? '<div class="priv" style="background:#fff9db;border-color:#ffe066;color:#8a6d00">' + JH.LB_INTRO + '</div>' : '') +
+      (last ? '<button class="btn" id="lbsame" style="width:100%;margin:0 0 10px;flex:none;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 14px;text-align:left">↩ 지난번과 같게<span class="sub" style="font-weight:400;font-size:13px">' + JH.lbLine(last) + '</span></button>' : '') +
+      '<div class="card"><div class="fl">' + q.q + '</div><div class="pick" style="grid-template-columns:1fr">' + q.o.map((o) => '<button class="opt ' + (cur === o.v ? 'on' : '') + '" data-lbq="' + q.k + '" data-lbv="' + o.v + '"><div class="nm">' + o.t + '</div><div class="ds">' + o.ds(sp) + '</div>' + lbChips(o) + '</button>').join('') + '</div></div>';
+  }
   const btn = (k, v, t, ds, on) => '<button class="opt ' + (on ? 'on' : '') + '" data-k="' + k + '" data-v="' + v + '"><div class="nm">' + t + '</div>' + (ds ? '<div class="ds">' + ds + '</div>' : '') + '</button>';
   function field(f) {
     const cur = sp[f.k];
@@ -85,30 +109,38 @@ function setup(sp0, page0) {
     const ml = (k) => { const f = JH.specField(k); const v = sp[k] || []; return v.length ? f.o.filter((x) => v.indexOf(x[0]) >= 0).map((x) => x[1]).join(', ') : '없음'; };
     const rows = [['학교', JH.SCHOOL[sp.school].n], ['전공', JH.MAJORS[sp.major].n], ['학점', nm('gpa')], ['토익', nm('toeic')], ['말하기', nm('speak')], ['제2외국어', nm('lang2')], ['자격증', ml('cert')], ['대외활동', ml('act')], ['공모전', nm('contest')], ['인턴·알바', ml('work')], ['프로젝트', nm('proj')], ['해외', nm('abroad')], ['AI·코딩', nm('digital')], ['성별·병역', nm('sex')], ['집·사는 곳', nm('fam') + ' · ' + nm('home')], ['연애 상태', nm('love') === '-' ? '없음' : nm('love')]];
     const met = JH.PEOPLE_ORDER.filter((k) => k !== 'love' && T.met[k]).map((k) => JH.PEOPLE[k].e + ' ' + JH.PEOPLE[k].who).join(', ');
+    const lbRows = JH.LB.map((q) => { const o = JH.lbOpt(q.k, lbAns(q.k)); return '<tr><th>' + q.t + '</th><td>' + (o ? o.t : '-') + '</td></tr>'; }).join('');
     return '<div class="card"><b>내 스펙</b><table class="spt">' + rows.map((r) => '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '</table></div>' +
+      '<div class="card"><b>1~3학년 돌아보기</b><table class="spt">' + lbRows + '</table></div>' +
       '<div class="card"><b>목표</b><div class="sub" style="margin-top:4px">' + JH.JOBS[sp.job].i + ' ' + JH.JOBS[sp.job].n + ' · ' + JH.INDS[sp.ind] + ' · 희망 초봉 ' + JH.wantN(sp.want) + '</div></div>' +
       '<div class="card"><b>시작 능력치</b> <span class="sub">학점 ' + T.gpa.toFixed(2) + '</span><div class="stl">' + JH.STATS.map((s) => '<div class="sr"><span>' + s[2] + ' ' + s[1] + '</span><span class="b"><i style="width:' + T.st[s[0]] + '%"></i></span><b>' + Math.round(T.st[s[0]]) + '</b></div>').join('') + '</div>' +
       (met ? '<div class="sub" style="margin-top:6px">이미 아는 사람: ' + met + '</div>' : '') + '</div>' +
       '<div class="sub" style="margin:0 2px 8px">어떤 스펙이든 길은 있다. 넓게 여는 곳(중소·스타트업·공공기관 등)과 직무 경험을 쌓는 길이 있고, 높은 스펙도 준비 없이는 떨어진다.</div>';
   }
   function draw() {
-    const pt = pi < JH.SPEC_PAGES.length ? JH.SPEC_PAGES[pi].t : pi === JH.SPEC_PAGES.length ? '목표' : '확인';
-    let body = '<h2>내 스펙 넣기 <span class="sub">' + (pi + 1) + ' / ' + NP + ' · ' + pt + '</span></h2><div class="steps">' + Array.from({ length: NP }, (_, i) => '<i class="' + (i < pi ? 'done' : i === pi ? 'on' : '') + '"></i>').join('') + '</div>';
+    const inLb = pi >= FIRSTLB && pi < NP - 1;
+    const pt = pi < SPN ? JH.SPEC_PAGES[pi].t : pi === SPN ? '목표' : inLb ? '질문 ' + (pi - SPN) + '/' + JH.LB.length : '확인';
+    let body = '<h2>' + (inLb ? JH.LB_TITLE : '내 스펙 넣기') + ' <span class="sub">' + (pi + 1) + ' / ' + NP + ' · ' + pt + '</span></h2><div class="steps">' + Array.from({ length: NP }, (_, i) => '<i class="' + (i < pi ? 'done' : i === pi ? 'on' : '') + '"></i>').join('') + '</div>';
     if (pi === 0) body += PRIV + '<div class="card"><div class="fl">귀찮다면 미리 만든 인물로</div><div class="pick">' + JH.PRESETS.map((p, i) => '<button class="opt" data-pre="' + i + '"><div class="nm">' + p.e + ' ' + p.n + '</div><div class="ds">' + p.ds + '</div></button>').join('') + '<button class="opt" data-pre="rnd"><div class="nm">🎲 랜덤</div><div class="ds">모든 칸을 무작위로</div></button></div></div>';
-    if (pi < JH.SPEC_PAGES.length) body += JH.SPEC_PAGES[pi].fields.map(field).join('');
-    else if (pi === JH.SPEC_PAGES.length) body += goalPage();
+    if (pi < SPN) body += JH.SPEC_PAGES[pi].fields.map(field).join('');
+    else if (pi === SPN) body += goalPage();
+    else if (inLb) body += lbPage(pi - FIRSTLB);
     else body += confirmPage() + PRIV;
-    set(body, '<button class="btn" id="bk">' + (pi ? '◀ 이전' : '처음으로') + '</button><button class="btn pri" id="go">' + (pi < NP - 1 ? '다음 ▶' : '3학년 2학기 시작 ▶') + '</button>');
+    const lbNo = inLb && !lbAns(JH.LB[pi - FIRSTLB].k);
+    set(body, '<button class="btn" id="bk">' + (pi ? '◀ 이전' : '처음으로') + '</button><button class="btn pri" id="go"' + (lbNo ? ' disabled' : '') + '>' + (pi < NP - 1 ? '다음 ▶' : '3학년 2학기 시작 ▶') + '</button>');
+    if ($('#lbsame')) $('#lbsame').onclick = () => { sp.lb = Object.assign({}, lastLb()); pi = NP - 1; draw(); };
+    on('[data-lbq]', (e) => { (sp.lb = sp.lb || {})[e.dataset.lbq] = e.dataset.lbv; pi++; draw(); });
     on('[data-k]', (e) => {
       const k = e.dataset.k, v = e.dataset.v; const f = JH.specField(k); const top = $('#main').scrollTop;
       if (f && f.multi) { if (v === '__none') sp[k] = []; else { const a = sp[k] || (sp[k] = []); const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); } }
       else sp[k] = v;
       draw(); $('#main').scrollTop = top;
     });
-    on('[data-pre]', (e) => { const v = e.dataset.pre; const n = v === 'rnd' ? JH.specRandom() : JSON.parse(JSON.stringify(JH.PRESETS[+v].s)); for (const k in sp) delete sp[k]; Object.assign(sp, n); pi = NP - 1; draw(); });
+    on('[data-pre]', (e) => { const v = e.dataset.pre; const n = v === 'rnd' ? JH.specRandom() : JSON.parse(JSON.stringify(JH.PRESETS[+v].s)); for (const k in sp) delete sp[k]; Object.assign(sp, n); pi = FIRSTLB; draw(); });
     $('#bk').onclick = () => { if (pi) { pi--; draw(); } else title(); };
     $('#go').onclick = () => {
       if (pi < NP - 1) { pi++; draw(); return; }
+      if (sp.lb) saveLastLb(sp.lb);
       S = G.newGame({ spec: sp }); plan = []; planPc = -1; try { localStorage.removeItem(SAVE); } catch (e) { /* */ } hud(); go();
     };
   }
@@ -306,6 +338,7 @@ function endingScreen(c) {
   const top = v.top.map((t) => STN[t[0]][2] + ' ' + STN[t[0]][1] + ' ' + Math.round(t[1])).join(' · ');
   set('<div class="end">' + cf + '<div class="em">' + v.e + '</div><div class="stamp">' + v.n + '</div><p class="rise" style="animation-delay:.9s">' + v.body + '</p>' +
     (v.sal ? '<div class="card rise" style="text-align:left;animation-delay:1.1s"><b>💰 첫 연봉 약 ' + v.sal.toLocaleString() + '만 원</b><div class="sub">희망 초봉 ' + v.want + (v.lowpay ? ' · 희망보다 낮게 시작했다' : '') + '</div></div>' : '') + '<div class="card rise" style="text-align:left;animation-delay:1.2s"><b>내가 해 온 일</b><div class="chips">' + (v.summary.length ? v.summary.map((s) => '<span class="chip">' + s + '</span>').join('') : '<span class="chip">특별한 경험 없음</span>') + '</div><div class="sub" style="margin-top:8px">학점 ' + v.gpa.toFixed(2) + ' · 강점 ' + top + ' · 돈 ' + v.cash + '만 · 빚 ' + v.debt + '만</div><div class="sub" style="margin-top:4px">시작 스펙: ' + v.spec + '<br>목표: ' + v.job + ' · ' + v.ind + '</div></div>' +
+    (v.lb ? '<div class="card rise lbend" style="text-align:left;animation-delay:1.3s"><b>🔙 돌아보기에서 고른 것</b><div class="sub" style="margin-top:4px;font-size:14px;color:#333">' + v.lb.line + '</div>' + (v.lb.echoes.length ? '<div class="sub" style="margin-top:6px">그 시간이 본편에서 돌아온 일 · ' + v.lb.echoes.join(' / ') + '</div>' : '<div class="sub" style="margin-top:6px">이번 판에서는 그때 일이 따로 돌아오지는 않았다.</div>') + '</div>' : '') +
     (v.people.length ? '<div class="card rise people" style="text-align:left;animation-delay:1.35s"><b>같이 보낸 사람들</b>' + v.people.map((p) => '<div class="pl">' + p.e + ' <b>' + p.nm + '</b> <span class="hr">' + HEART(p.lv) + '</span><div>' + p.line + '</div></div>').join('') + '</div>' : '') +
     (v.epi ? '<div class="card rise epi' + (v.epi.marry ? ' marry' : '') + '" style="text-align:left;animation-delay:1.5s"><b>' + (v.epi.marry ? '💍 후일담 - 몇 년 뒤, 결혼' : '📖 후일담') + '</b><p style="margin:6px 0 0">' + v.epi.text + '</p></div>' : '') +
     '<div class="card rise" style="text-align:left;animation-delay:1.7s">' + v.hint + '<div class="sub" style="margin-top:6px">엔딩 도감 ' + seen + ' / ' + JH.END_ORDER.length + (dxx.marry ? ' · 결혼 후일담 ' + dxx.marry + '번' : '') + '</div></div></div>',

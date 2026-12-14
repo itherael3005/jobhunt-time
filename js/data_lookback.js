@@ -13,22 +13,23 @@ const gpaHi = (sp) => sp && (sp.gpa === 'g4' || sp.gpa === 'g5');
 const abroadIn = (sp) => sp && (sp.abroad === 'a2' || sp.abroad === 'a3');
 const loveOnSp = (sp) => sp && (sp.love === 'some' || sp.love === 'dating');
 
+JH.LB_GAIN = 0.3;   // 능력치 얻는 쪽에 곱하는 값(잃는 쪽은 그대로). 합격률이 원본과 비슷하도록 맞춘 값
 JH.LB_TITLE = '1~3학년 돌아보기';
 JH.LB_INTRO = '지금 내 스펙은 지난 2년 반의 결과다. 그 시간을 어떻게 보냈는지 다섯 가지를 고른다. 정답은 없다. 얻는 것이 있으면 잃는 것도 있고, 고른 일은 4학년에 다시 돌아오기도 한다.';
 JH.LB = [
   { k: 'y1', t: '1학년', q: '새내기 시절, 나는 학교에서 주로 어디에 있었나?', o: [
     { v: 'club', n: '동아리방', t: '동아리방에서 살다시피 했다',
       ds: (sp) => (hasClub(sp) ? '입력한 동아리 활동을 1학년 때부터 깊게 했다' : '한 학기 반짝했지만 선배 한 명과는 이어졌다'),
-      fx: (sp) => ({ st: { soc: hasClub(sp) ? 2 : 3 }, gpa: -0.08, cash: -5, hp: -2, met: { senior: 4 }, rel: { senior: 2 }, fl: { lb_club: 1 } }) },
+      fx: (sp) => ({ st: { soc: hasClub(sp) ? 2 : 3 }, gpa: -0.08, cash: -8, hp: -3, met: { senior: 3 }, rel: { senior: 1 }, fl: { lb_club: 1 } }) },
     { v: 'peer', n: '과 동기들', t: '과 동기들과 몰려다녔다',
       ds: () => '스터디도 술자리도 늘 같이였다',
-      fx: () => ({ st: { soc: 2 }, gpa: -0.04, cash: -8, mp: 2, rel: { rival: 3 } }) },
+      fx: () => ({ st: { soc: 2 }, gpa: -0.04, cash: -10, mp: 1, rel: { rival: 3 } }) },
     { v: 'class', n: '강의실', t: '수업과 과제부터 챙겼다',
       ds: () => '교수님 질문 시간에 늘 앞자리에 앉았다',
-      fx: (sp) => ({ st: { major: 3, soc: -2 }, gpa: 0.1, mp: -2, met: { prof: 3 }, rel: { prof: gpaHi(sp) ? 1 : 2 } }) },
+      fx: (sp) => ({ st: { major: 4.5, soc: -1 }, gpa: 0.12, mp: -2, met: { prof: 3 }, rel: { prof: gpaHi(sp) ? 1 : 2 } }) },
     { v: 'solo', n: '도서관·내 방', t: '혼자 지내며 내 속도로 적응했다',
       ds: () => '사람은 적었지만 읽고 생각한 시간이 길었다',
-      fx: () => ({ st: { idea: 3, soc: -3 }, mp: 4, hp: 2 }) },
+      fx: () => ({ st: { idea: 4, soc: -1, major: 2 }, mp: 5, hp: 2 }) },
   ] },
   { k: 'study', t: '2학년 전공', q: '전공 수업이 본격적으로 어려워졌을 때, 나는?', o: [
     { v: 'dig', n: '파고들기', t: '재미를 붙여 깊이 파고들었다',
@@ -47,27 +48,27 @@ JH.LB = [
   { k: 'money', t: '알바·돈', q: '생활비와 용돈은 어떻게 마련했나?', o: [
     { v: 'part', n: '꾸준한 알바', t: '알바를 꾸준히 이어 갔다',
       ds: (sp) => (hasSvc(sp) ? '입력한 서비스 알바를 학기 중에도 계속했다' : '한 가게에서 오래 일했다'),
-      fx: (sp) => ({ st: { exp: 2, soc: 1 }, gpa: -0.05, cash: 10, hp: -4, met: { boss: 4 }, rel: { boss: hasSvc(sp) ? 1 : 1.5 }, fl: { lb_job: 1 }, tg: hasSvc(sp) ? {} : { parttime: 1 } }) },
+      fx: (sp) => ({ st: { exp: 2, soc: 1 }, gpa: -0.05, cash: 8, hp: -5, met: { boss: 3 }, rel: { boss: hasSvc(sp) ? 1 : 1.5 }, fl: { lb_job: 1 }, tg: hasSvc(sp) ? {} : { parttime: 1 } }) },
     { v: 'save', n: '아껴 쓰기', t: '용돈 안에서 아껴 썼다',
       ds: () => '통장은 지켰지만 약속은 자주 거절했다',
-      fx: () => ({ cash: 25, mp: -2, st: { soc: -1 } }) },
+      fx: () => ({ cash: 40, mp: -1 }) },
     { v: 'loan', n: '대출로 시간 사기', t: '대출을 받아 공부할 시간을 샀다',
       ds: () => '이자는 쌓이지만 시간 여유는 생겼다',
-      fx: () => ({ cash: 30, debt: 120, mp: -3, st: { major: 1, idea: 1 }, hp: 3 }) },
+      fx: () => ({ cash: 30, debt: 120, mp: -1, st: { major: 2, idea: 2 }, hp: 3 }) },
     { v: 'short', n: '단기 일 여러 곳', t: '방학마다 단기 일을 여러 곳에서 해 봤다',
       ds: () => '한 곳에 오래 있진 못했지만 본 곳은 많다',
-      fx: () => ({ st: { exp: 3, soc: 2, idea: 1 }, cash: 4, hp: -3, fl: { lb_job: 1 } }) },
+      fx: () => ({ st: { exp: 3, soc: 2, idea: 1 }, cash: 2, hp: -3, fl: { lb_job: 1 } }) },
   ] },
   { k: 'people', t: '연애·관계', q: '사람 사이에서 나는 무엇에 마음을 썼나?', o: [
     { v: 'love', n: '연애', t: '연애에 마음을 크게 썼다',
       ds: (sp) => (loveOnSp(sp) ? '지금 사이로 이어진 시간이다' : '지금은 아니어도 한때 크게 마음을 쓴 사람이 있었다'),
-      fx: (sp) => ({ st: { soc: 2 }, gpa: -0.04, cash: -6, mp: loveOnSp(sp) ? 3 : -1, rel: loveOnSp(sp) ? { love: 3 } : {} }) },
+      fx: (sp) => ({ st: { soc: 5 }, gpa: -0.02, cash: -2, mp: loveOnSp(sp) ? 3 : 0, rel: loveOnSp(sp) ? { love: 3 } : {} }) },
     { v: 'wide', n: '넓은 친구', t: '친구를 넓게 사귀었다',
       ds: () => '단톡방은 많고 일정은 늘 빡빡했다',
       fx: () => ({ st: { soc: 4 }, gpa: -0.04, cash: -6, hp: -2, rel: { rival: 1.5, senior: 1 } }) },
     { v: 'deep', n: '깊은 친구', t: '마음 맞는 친구 한 명과 오래 붙어 다녔다',
       ds: () => '같은 과 동기 도하와 서로의 사정을 다 아는 사이가 됐다',
-      fx: () => ({ st: { soc: 1 }, mp: 4, rel: { rival: 5 }, fl: { lb_pact: 1 } }) },
+      fx: () => ({ st: { soc: 1 }, mp: 3, rel: { rival: 3 }, fl: { lb_pact: 1 } }) },
     { v: 'self', n: '내 일정 먼저', t: '사람보다 내 일정이 먼저였다',
       ds: () => '해야 할 일은 해냈고, 연락은 자주 놓쳤다',
       fx: () => ({ st: { exp: 2, exam: 2 }, gpa: 0.04, mp: -2 }) },
@@ -75,16 +76,16 @@ JH.LB = [
   { k: 'big', t: '큰 선택', q: '2~3학년 사이, 큰 선택을 하나 했다면?', o: [
     { v: 'abroad', n: '교환학생', t: '교환학생으로 한 학기를 다녀왔다',
       ds: (sp) => (abroadIn(sp) ? '입력한 해외 경험과 이어진다. 돈을 꽤 썼다' : '언어와 시야는 넓어졌고 통장은 가벼워졌다'),
-      fx: (sp) => (abroadIn(sp) ? { st: { lang: 2, soc: 1 }, cash: -10, fl: { lb_abroad: 1 } } : { st: { lang: 5, soc: 2, idea: 1 }, gpa: -0.04, cash: -25, fl: { lb_abroad: 1 }, tg: { abroad: 1, exchange: 1 } }) },
+      fx: (sp) => (abroadIn(sp) ? { st: { lang: 2, soc: 1 }, cash: -10, fl: { lb_abroad: 1 } } : { st: { lang: 5, soc: 2, idea: 1 }, gpa: -0.04, cash: -30, fl: { lb_abroad: 1 }, tg: { abroad: 1, exchange: 1 } }) },
     { v: 'leave', n: '휴학', t: '휴학하고 일과 여행으로 한 해를 보냈다',
       ds: () => '경험과 여유를 얻은 대신 3학년 2학기 이후 휴학 카드는 없다',
       fx: () => ({ st: { exp: 4 }, cash: 8, mp: 3, hp: 4, leave: 1, fl: { lb_gap: 1 } }) },
     { v: 'double', n: '복수전공', t: '복수전공에 도전했다',
       ds: () => '배운 것은 늘었고 학점과 체력은 줄었다',
-      fx: () => ({ st: { major: 3, idea: 2 }, gpa: -0.1, mp: -3, hp: -3 }) },
+      fx: () => ({ st: { major: 3, idea: 2 }, gpa: -0.08, mp: -2, hp: -3 }) },
     { v: 'steady', n: '한 길로 쭉', t: '큰 변화 없이 한 길로 계속 다녔다',
       ds: () => '크게 얻은 것도, 잃은 것도 없는 안정이었다',
-      fx: () => ({ st: { exp: -1, idea: -1 }, gpa: 0.05, mp: 4, cash: 10 }) },
+      fx: () => ({ gpa: 0.08, mp: 4, cash: 10 }) },
   ] },
 ];
 JH.LB_BY = {}; JH.LB.forEach((q) => { JH.LB_BY[q.k] = q; });
@@ -136,10 +137,10 @@ ev('lb_pact_friend', '같은 시즌에 낸 도하', '🧑‍🎓',
 // ---------- 돌아온 일(채용 시즌에 서류·면접에 더해진다)
 const R = JH.RETURNS;
 R.push({ k: 'senior', lb: 1, ok: (S) => !!S.flags.lb_ref,
-  bonus: () => ({ mid: 2, small: 2, startup: 2, big: 1.5, itp: 1.5, retail: 1.5, pub: 0.7, foreign: 0.7 }),
+  bonus: () => ({ mid: 1.2, small: 1.2, startup: 1.2, big: 0.9, itp: 0.9, retail: 0.9, pub: 0.4, foreign: 0.4 }),
   text: (S) => sw(S) + '이 내부 추천 메일을 보내 줬다. "서류 올라가기 전에 내가 한마디 해 놨어." ▶ 1학년 때 동아리방에서 시작된 인연이 돌아왔다.' });
 R.push({ k: 'rival', lb: 1, ok: (S) => !!S.flags.lb_pact_do,
-  bonus: () => ({ all: 0.5 }), int: () => 1.5,
+  bonus: () => ({ all: 0.3 }), int: () => 1.0,
   text: () => '도하가 면접 전날 문자를 보냈다. "주말에 하던 거 기억나지? 그대로만 해." ▶ 1학년부터 이어 온 친구가 입에 붙은 답을 남겼다.' });
 
 // 돌아보기 선택이 본편에서 다시 나타난 흔적(결과 화면에 쓴다)

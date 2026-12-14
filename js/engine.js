@@ -67,7 +67,8 @@ G.newGame = function (o) {
   S.rel = { rival: 0, senior: 0, prof: 0, boss: 0, love: 0 }; S.met = {}; S.love = { st: 'none', name: null, via: null, neglect: 0, exes: 0 };
   applySpec(S, sp);
   startLove(S, sp.love);
-  S.sched = buildSched(); S.i = 0; S.pc = 0; S.leaves = 0; S.forced = 0;
+  if (sp.lb) G.applyLookback(S, sp.lb);   // 1~3학년 돌아보기(없으면 원래 판과 똑같이 시작)
+  S.sched = buildSched(); S.i = 0; S.pc = 0; S.leaves = (S.lb && S.lb.big === 'leave') ? 1 : 0; S.forced = 0;
   S.hire = { fails: 0, eco: 0, rounds: 0, gap: 0 }; S.hr = null;
   S.queue = []; S.cur = null; S.ending = null; S.touched = {}; S.news = null;
   begin(S);
@@ -94,6 +95,23 @@ function startLove(S, v) {
   if (v === 'some') { L.st = 'met'; S.rel.love = 8; S.flags.some_start = 1; }
   else { L.st = 'dating'; S.rel.love = 10; S.flags.ever_dated = 1; S.flags.dating_start = 1; tag(S, 'dating'); }
 }
+// '1~3학년 돌아보기' 답을 시작 상태에 더한다. 스펙 입력값을 기준으로 조금 더하고 뺀다(능력치 0~100 안, 학점 prior 1.5~4.3).
+G.applyLookback = function (S, lb) {
+  S.lb = {};
+  for (const q of JH.LB) {
+    const o = JH.lbOpt(q.k, lb[q.k]); if (!o) continue;
+    S.lb[q.k] = o.v;
+    const fx = o.fx(S.spec || {}, S);
+    for (const k in fx.st || {}) S.st[k] = clamp((S.st[k] || 0) + (fx.st[k] > 0 ? fx.st[k] * (JH.LB_GAIN == null ? 0.5 : JH.LB_GAIN) : fx.st[k]), 0, CAP);   // 얻는 쪽은 JH.LB_GAIN 배(합격률이 원본과 비슷하게 맞춘 값)
+    if (fx.gpa) { S.gpaPrior = clamp(S.gpaPrior + fx.gpa, 1.5, 4.3); S.gpa = S.gpaPrior; }
+    if (fx.cash) S.cash += fx.cash; if (fx.debt) S.debt += fx.debt; if (fx.hp) S.hp += fx.hp; if (fx.mp) S.mp += fx.mp;
+    for (const k in fx.met || {}) { if (!S.met[k]) { S.met[k] = 1; S.rel[k] = Math.max(S.rel[k] || 0, fx.met[k]); } }
+    for (const k in fx.rel || {}) { if (S.met[k] && (k !== 'love' || G.loveOn(S))) S.rel[k] = clamp((S.rel[k] || 0) + fx.rel[k], 0, 30); }
+    for (const k in fx.tg || {}) tag(S, k, fx.tg[k]);
+    for (const k in fx.fl || {}) S.flags[k] = fx.fl[k];
+  }
+  vit(S);
+};
 // 지금까지 한 활동(이번 판에서 실제로 고른 것)
 G.did = function (S, ids) { let n = 0; for (const y in S.used) for (const id of ids) n += S.used[y][id] || 0; return n; };
 
@@ -757,7 +775,8 @@ G.endingView = function (S) {
   if (S.love.st === 'engaged' && JH.relLv(S, 'love') >= 3) epi = { marry: true, text: sub(JH.MARRY[S.ending === 'wed' ? 'wed' : grp]) };
   else if (S.love.st === 'dating' && JH.relLv(S, 'love') >= 3) epi = { marry: false, text: sub(JH.DATING_END) };
   else if (S.love.st === 'ex' && (S.love.exes || 0) > 0 && S.flags.ever_dated) epi = { marry: false, text: sub(JH.END_EX) };
-  return { id: S.ending, n: E.n, e: E.e, body: E.body(S, o), hint: E.hint, summary: G.summary(S), top, gpa: S.gpa, cash: Math.round(S.cash), debt: Math.round(S.debt), hist: S.used, people: people.slice(0, 3), epi,
+  const lb = S.lb && JH.lbLine(S.lb) ? { line: JH.lbLine(S.lb), echoes: (JH.LB_ECHO || []).filter((x) => S.seen[x.id]).map((x) => x.t).concat(S.flags.lb_ref ? ['그 선배가 내부 추천을 넣어 줬다'] : []) } : null;
+  return { lb, id: S.ending, n: E.n, e: E.e, body: E.body(S, o), hint: E.hint, summary: G.summary(S), top, gpa: S.gpa, cash: Math.round(S.cash), debt: Math.round(S.debt), hist: S.used, people: people.slice(0, 3), epi,
     sal: S.endSal || null, want: S.spec ? JH.wantN(S.spec.want) : '', job: JH.JOBS[S.job] ? JH.JOBS[S.job].n : '', ind: JH.INDS[S.ind] || '', spec: S.spec ? JH.specLine(S.spec) : '', lowpay: !!S.flags.lowpay };
 };
 G.load = function (S) {
