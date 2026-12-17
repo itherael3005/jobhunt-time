@@ -218,3 +218,71 @@ input.nm{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10
 .gh{font-weight:800;font-size:13px;color:var(--sub);margin:12px 2px 6px}
 .bds{margin:3px 0 2px}.bd{display:inline-block;font-size:11px;font-weight:800;padding:1px 7px;border-radius:8px;margin-right:4px}
 .bd.ok{background:#d3f9e4;color:#087f5b}.bd.lo{background:#fff4e6;color:#d9480f}
+/* ---- 그림 중심 화면 (12-17): 화면 위쪽 절반이 장면 그림, 글은 그림 속 글 상자, 고르는 단추는 그 아래 */
+.pic{height:47vh;height:47dvh;min-height:300px;margin:-12px -12px 10px;border-radius:0 0 20px 20px;position:relative;overflow:hidden;box-shadow:0 3px 0 var(--line)}
+.pic .bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pic .pa{z-index:1}
+.pic .tag{z-index:3;font-size:12.5px;padding:4px 11px}
+.pic .sun{z-index:2}
+.ptop{position:absolute;left:10px;right:10px;top:9px;display:flex;gap:6px;flex-wrap:wrap;z-index:3}
+.ptop.low{top:38px}
+.ptop .pt{font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.75);color:#5c6488}
+.ptop .pt.on{background:var(--pri);color:#fff}.ptop .pt.done{background:rgba(207,216,247,.9);color:#3b4a9a}
+.ptop .whob{margin:0;background:rgba(255,244,230,.95)}
+.tbox{position:absolute;left:8px;right:8px;bottom:8px;z-index:4;background:rgba(16,20,44,.86);color:#f1f3ff;border:2px solid rgba(255,255,255,.28);border-radius:12px;padding:8px 11px;font-size:14px;line-height:1.48;max-height:44%;overflow-y:auto;text-align:left;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.tbox b{display:block;color:#ffd43b;font-size:15.5px;margin-bottom:2px}
+.tbox .tl{font-size:13px}.tbox .tl+.tl{margin-top:5px;padding-top:5px;border-top:1px dashed rgba(255,255,255,.25)}
+.tbox .tl.warn{color:#ffa8a8;font-weight:700}
+.tbox .cap{min-height:0;margin:0;text-align:left;font-size:14.5px}.tbox .cap b{font-size:16px}
+.tbox .sub{color:#c5cae9}.tbox h2{margin:0 0 2px;font-size:16px;color:#ffd43b}
+.board{position:absolute;right:4%;top:15%;width:42%;z-index:2;background:#fffef5;border:4px solid #c9a46b;border-radius:10px;padding:4px 6px 6px;box-shadow:0 4px 0 rgba(0,0,0,.18);transform:rotate(1.5deg)}
+.board .bh{font-size:11.5px;font-weight:800;color:#6b4f1d;text-align:center;margin-bottom:3px}
+.bcells{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.bcells i{font-style:normal;height:34px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:22px;background:#f1f3f9}
+.bcells i.on{background:#e7f5ff;animation:pop .35s both}.bcells i.em{border:2px dashed #c5cbe0;color:#9aa1bf;font-size:16px;background:#fff}.bcells i.lk{background:#ffe3e3}
+.sboard{top:18%;width:46%;text-align:center}.sboard .score{margin:0;font-size:40px;color:var(--ink)}
+@keyframes walk{0%{transform:translateX(0) translateY(0)}25%{transform:translateX(70px) translateY(-5px)}50%{transform:translateX(140px) translateY(0)}75%{transform:translateX(210px) translateY(-5px)}100%{transform:translateX(280px) translateY(0)}}
+.a-walk{animation:walk 7s linear infinite}
+.pic .walker{transform:translate(0,-50%)}
+@keyframes drift{0%,100%{transform:translateX(-14px)}50%{transform:translateX(14px)}}
+.pic .drift{animation:drift 9s ease-in-out infinite}
+.pic .twk{animation:blink 2.4s ease-in-out infinite}
+@keyframes lamp{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.pic .lamp{animation:lamp 3s ease-in-out infinite}
+.pic .spot{animation:blink 3.5s ease-in-out infinite}
+/* 첫 화면 */
+.tpic{height:64vh;height:64dvh}
+.ttlbox{position:absolute;left:0;right:0;top:7%;text-align:center;z-index:3}
+.ttlbox .logo{font-size:52px;line-height:1}.ttlbox .logo i{display:inline-block;font-style:normal}
+.ttlbox h1{margin:4px 0 0;font-size:40px;letter-spacing:-1px;color:#fff;-webkit-text-stroke:2px #1f2540;paint-order:stroke fill;text-shadow:0 4px 0 #1f2540}
+.ttl{padding-top:0}
+.tsub{background:rgba(16,20,44,.86);color:#f1f3ff!important;border-radius:12px;padding:9px 11px;margin:0;font-size:13.5px;line-height:1.55}
+/* 매 턴 고르는 화면: 칸 4개를 2줄로 */
+.slots{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+.slots .slot{margin:0;min-height:66px;flex-wrap:wrap;gap:2px 6px;padding:6px 8px;position:relative;align-content:center}
+.slots .slot .when{width:100%;font-size:11px}
+.slots .slot .ic{font-size:24px;width:28px}
+.slots .slot .nm{font-size:14px;line-height:1.2;display:block}
+.slots .slot .cs{gap:4px;font-size:10.5px}
+.slots .slot .x{position:absolute;right:4px;top:4px;width:26px;height:26px;font-size:13px;display:flex;align-items:center;justify-content:center}
+.slots .slot.w2,.slots .slot.w4{grid-column:span 2;min-height:66px}
+.slots .slot.empty{flex-direction:column;justify-content:center;font-weight:700;font-size:14px}
+.slots .slot.empty .when{text-align:center}
+.slots .slot.lock .tx{min-width:0}
+/* 사건·결과 */
+.evpic .pa:nth-of-type(1){filter:drop-shadow(0 6px 0 rgba(0,0,0,.15))}
+#chs .ch,#of .ch{margin-bottom:7px}
+.respic{height:47vh;height:47dvh}
+.sumpic{height:47vh;height:47dvh}
+/* 면접 */
+.ivpic{height:34vh;height:34dvh;min-height:240px}
+.ivpic .desk{position:absolute;left:52%;right:4%;top:56%;height:12%;background:#8d6e52;border-radius:6px;z-index:1;box-shadow:0 4px 0 #6b5038}
+.ivpic .tbox{max-height:38%;font-size:13px;padding:6px 10px}.ivpic .tbox h2{font-size:15px}
+#mg.iv .mg .who{display:none}
+/* 엔딩 */
+.endpic{height:38vh;height:38dvh;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.endpic .em{position:relative;z-index:2}.endpic .stamp{position:relative;z-index:2;background:rgba(255,255,255,.92)}
+/* 활동 장면 */
+.stage.big{height:47vh;height:47dvh}
+.stage.big .sun{font-size:30px}
+@media (prefers-reduced-motion:reduce){.pic *{animation:none!important}}
